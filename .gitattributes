@@ -1,0 +1,9 @@
+# Tudo com quebra de linha LF, inclusive em clones no Windows: scripts, Caddyfile,
+# .env e .dockerignore são lidos no Linux (VPS/containers), onde CRLF quebra valores.
+* text=auto eol=lf
+
+*.png  binary
+*.jpg  binary
+*.ico  binary
+*.gz   binary
+*.tgz  binary

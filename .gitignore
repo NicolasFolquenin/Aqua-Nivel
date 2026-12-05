@@ -1,0 +1,21 @@
+# Dependências e builds
+node_modules/
+dist/
+
+# Configuração local e segredos (os modelos *.example ficam no repositório)
+.env
+.env.local
+.env.*.local
+
+# Ferramentas locais
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs, backups e temporários
+*.log
+*.archive.gz
+*.tgz
+.tmp/

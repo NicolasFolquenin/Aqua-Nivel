@@ -1,0 +1,120 @@
+import type { ShapeId } from './shapes';
+
+// Espelha as respostas da API (backend/src/modules/*).
+
+export type DeviceStatus = 'online' | 'offline';
+export type SignalQuality = 'excelente' | 'bom' | 'regular' | 'fraco';
+export type HistoryRange = '24h' | '7d';
+export type Role = 'admin' | 'member';
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  /** admin: instalador (vê e edita tudo). member: síndico, manutenção etc. (só leitura). */
+  role: Role;
+  position: string;
+  condominium_ids: string[];
+  active: boolean;
+  last_login_at: string | null;
+  created_at: string;
+}
+
+export interface Condominium {
+  id: string;
+  name: string;
+  address: string;
+  created_at: string;
+  device_count?: number;
+}
+
+export interface Device {
+  device_id: string;
+  name: string;
+  condominium_id: string | null;
+  tower: string;
+  /** Formato aproximado: define como o volume cresce com a altura. */
+  shape: ShapeId;
+  total_height_cm: number;
+  top_margin_cm: number;
+  usable_height_cm: number;
+  max_volume_liters: number;
+  last_seen_at: string | null;
+  created_at: string;
+  updated_at: string;
+  online: boolean;
+  status: DeviceStatus;
+}
+
+export interface Reading {
+  timestamp: string;
+  distance_cm: number;
+  water_height_cm: number;
+  level_percent: number;
+  volume_liters: number;
+  rssi: number;
+  signal: { quality: SignalQuality; bars: 1 | 2 | 3 | 4 };
+  uptime_s: number;
+}
+
+export interface DeviceWithReading extends Device {
+  reading: Reading | null;
+}
+
+export interface LatestResponse {
+  device: Device;
+  online: boolean;
+  status: DeviceStatus;
+  reading: Reading | null;
+}
+
+export interface HistoryPoint {
+  timestamp: string;
+  level_percent: number | null;
+  volume_liters: number | null;
+  min_level_percent: number | null;
+  max_level_percent: number | null;
+  avg_rssi: number | null;
+  samples: number;
+}
+
+export interface HistoryResponse {
+  device_id: string;
+  range: HistoryRange;
+  bucket: 'hour';
+  from: string;
+  to: string;
+  max_volume_liters: number;
+  points: HistoryPoint[];
+}
+
+export interface DeviceInput {
+  name: string;
+  condominium_id: string | null;
+  tower: string;
+  shape: ShapeId;
+  total_height_cm: number;
+  top_margin_cm: number;
+  max_volume_liters: number;
+}
+
+export interface CreateDeviceInput extends DeviceInput {
+  device_id: string;
+}
+
+export interface CreateDeviceResponse {
+  device: Device;
+  api_key: string;
+}
+
+export interface UserInput {
+  name: string;
+  role: Role;
+  position: string;
+  condominium_ids: string[];
+  email?: string;
+  password?: string;
+  active?: boolean;
+}
+
+export type CondominiumInput = Pick<Condominium, 'name' | 'address'>;

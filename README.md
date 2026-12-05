@@ -131,6 +131,8 @@ ficam intactos.
 
 ### Comandos úteis
 
+Rode a partir da pasta da instalação (ex.: `/opt/servicos/aqua-nivel/deploy.sh status`):
+
 ```bash
 ~/aquanivel/deploy.sh status           # containers e saúde
 ~/aquanivel/deploy.sh logs             # acompanhar os logs (Ctrl+C sai)

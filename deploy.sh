@@ -23,7 +23,20 @@
 set -eu
 
 REPO_URL="https://github.com/NicolasFolquenin/Aqua-Nivel.git"
-DIR="${AQUANIVEL_DIR:-$HOME/aquanivel}"
+
+# Pasta do projeto: AQUANIVEL_DIR, ou a pasta deste script quando ele roda de dentro de uma
+# instalação (ex.: /opt/servicos/aqua-nivel/deploy.sh), ou ~/aquanivel na primeira instalação.
+SCRIPT_DIR=""
+case "$0" in
+  */deploy.sh | deploy.sh) SCRIPT_DIR=$(cd "$(dirname "$0")" 2>/dev/null && pwd) || SCRIPT_DIR="" ;;
+esac
+if [ -n "${AQUANIVEL_DIR:-}" ]; then
+  DIR="$AQUANIVEL_DIR"
+elif [ -n "$SCRIPT_DIR" ] && [ -f "$SCRIPT_DIR/docker-compose.prod.yml" ]; then
+  DIR="$SCRIPT_DIR"
+else
+  DIR="$HOME/aquanivel"
+fi
 BRANCH="${AQUANIVEL_BRANCH:-main}"
 DEFAULT_DOMAIN="aquanivel.norum.com.br"
 

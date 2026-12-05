@@ -1,8 +1,19 @@
-# AquaNível — site + API no mesmo endereço, com HTTPS automático (Let's Encrypt).
-# DOMAIN e API_DOMAIN vêm do docker-compose.prod.yml. API_DOMAIN é opcional:
-# defina só depois de criar o registro DNS, senão o Caddy fica tentando emitir o certificado.
+# AquaNível — site + API no mesmo endereço.
+#
+# SITE_ADDRESS (definido em deploy/compose.<modo>.yml):
+#   modo "proprio": o domínio (ex.: aquanivel.norum.com.br) → Caddy emite o HTTPS sozinho
+#   modo "externo": ":80" → só HTTP; o HTTPS fica com o proxy da VPS (ex.: Nginx Proxy Manager)
+# API_DOMAIN: endereço extra opcional para os ESP32 (só no modo "proprio").
 
-{$DOMAIN} {$API_DOMAIN} {
+{
+	servers {
+		# Atrás de outro proxy (modo "externo"), mantém o IP real do cliente no
+		# X-Forwarded-For em vez de trocar pelo IP do proxy.
+		trusted_proxies static private_ranges
+	}
+}
+
+{$SITE_ADDRESS} {$API_DOMAIN} {
 	encode zstd gzip
 
 	# API (inclui a ingestão do ESP32 em /api/v1/telemetry)

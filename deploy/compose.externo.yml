@@ -1,0 +1,10 @@
+# Modo "externo": a VPS já tem um proxy nas portas 80/443 (ex.: Nginx Proxy Manager).
+# O AquaNível escuta só em WEB_BIND (padrão 172.17.0.1:8096, o IP do Docker no host,
+# alcançável pelo proxy mas não pela internet), em HTTP. O HTTPS fica com o proxy.
+services:
+  web:
+    ports:
+      - "${WEB_BIND:-172.17.0.1:8096}:80"
+    environment:
+      SITE_ADDRESS: ":80"
+      API_DOMAIN: ""

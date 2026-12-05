@@ -1,4 +1,6 @@
-# Produção na VPS. Use o ./deploy.sh (ele roda este arquivo com as opções certas).
+# Produção na VPS. Use o ./deploy.sh: ele combina este arquivo com deploy/compose.<modo>.yml
+#   modo "proprio": o Caddy do AquaNível ocupa as portas 80/443 e cuida do HTTPS
+#   modo "externo": a VPS já tem um proxy (ex.: Nginx Proxy Manager); o AquaNível fica atrás dele
 # Configuração no arquivo .env ao lado deste (modelo em deploy/.env.prod.example).
 #
 # TUDO que não pode ser perdido fica em volumes nomeados (sobrevivem a rebuild, "down" e
@@ -71,7 +73,8 @@ services:
       CORS_ORIGIN: https://${DOMAIN:-aquanivel.norum.com.br}
       OFFLINE_AFTER_MINUTES: ${OFFLINE_AFTER_MINUTES:-10}
       TELEMETRY_RETENTION_DAYS: ${TELEMETRY_RETENTION_DAYS:-0}
-      # Atrás do Caddy: usa o IP real do cliente no limite de tentativas de login.
+      # Atrás de proxy (Caddy e, no modo externo, também o da VPS): usa o IP real do
+      # cliente no limite de tentativas de login.
       TRUST_PROXY: "true"
       SESSION_DAYS: ${SESSION_DAYS:-30}
       # Primeiro administrador: criado só se ainda não existir nenhum.
@@ -89,12 +92,8 @@ services:
       dockerfile: deploy/web.Dockerfile
     image: aquanivel-web
     restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+    # Portas e SITE_ADDRESS vêm de deploy/compose.proprio.yml ou deploy/compose.externo.yml.
     environment:
-      DOMAIN: ${DOMAIN:-aquanivel.norum.com.br}
       API_DOMAIN: ${API_DOMAIN:-}
     volumes:
       - caddy-data:/data

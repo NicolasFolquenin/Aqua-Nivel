@@ -1,0 +1,10 @@
+# Modo "proprio": VPS sem outro proxy. O Caddy do AquaNível ocupa as portas 80 e 443
+# e emite o certificado HTTPS (Let's Encrypt) sozinho.
+services:
+  web:
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      SITE_ADDRESS: ${DOMAIN:-aquanivel.norum.com.br}

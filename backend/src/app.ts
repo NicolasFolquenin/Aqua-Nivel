@@ -13,8 +13,10 @@ export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
-  // Atrás do Caddy, req.ip passa a ser o IP real do cliente (usado no limite de tentativas de login).
-  if (env.TRUST_PROXY) app.set('trust proxy', 1);
+  // Atrás de proxies (Caddy e, às vezes, o proxy da VPS), req.ip passa a ser o IP real do
+  // cliente (usado no limite de tentativas de login). Confia só em proxies de rede privada:
+  // o primeiro IP público da direita para a esquerda no X-Forwarded-For é o do cliente.
+  if (env.TRUST_PROXY) app.set('trust proxy', 'loopback, linklocal, uniquelocal');
 
   // credentials: o navegador envia o cookie de sessão quando o front roda em outra origem (dev).
   app.use(cors({ origin: corsOrigins === '*' ? true : corsOrigins, credentials: true }));

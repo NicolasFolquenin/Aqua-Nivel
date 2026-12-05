@@ -62,7 +62,22 @@ ensure_tools() {
     die "Docker Compose não encontrado. Reinstale o Docker: curl -fsSL https://get.docker.com | sh"
 }
 
-compose() { $DOCKER compose -f "$DIR/docker-compose.prod.yml" --project-directory "$DIR" "$@"; }
+env_get() { [ -f "$DIR/.env" ] && grep "^$1=" "$DIR/.env" | tail -n 1 | cut -d= -f2- || true; }
+
+# Combina o compose principal com o do modo de proxy ("proprio" ou "externo"), lido do .env.
+compose() {
+  mode=$(env_get MODO_PROXY)
+  case "$mode" in externo) ;; *) mode=proprio ;; esac
+  $DOCKER compose -f "$DIR/docker-compose.prod.yml" -f "$DIR/deploy/compose.$mode.yml" \
+    --project-directory "$DIR" "$@"
+}
+
+port_in_use() { ss -tlnH "( sport = :$1 )" 2>/dev/null | grep -q .; }
+
+# IP do Docker no host (docker0): alcançável pelos containers do proxy, não pela internet.
+docker_host_ip() {
+  ip -4 -o addr show docker0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | grep . || echo 172.17.0.1
+}
 
 update_code() {
   if [ -d "$DIR/.git" ]; then
@@ -107,6 +122,19 @@ setup_env() {
     email=$(ask "E-mail do administrador (seu login)" "")
   done
 
+  # Portas 80/443 já ocupadas (outro proxy, ex.: Nginx Proxy Manager)? Fica atrás dele.
+  mode="${MODO_PROXY:-}"
+  if [ -z "$mode" ]; then
+    if port_in_use 80 || port_in_use 443; then mode=externo; else mode=proprio; fi
+  fi
+  bind="${WEB_BIND:-}"
+  if [ "$mode" = "externo" ] && [ -z "$bind" ]; then
+    port=8096
+    while port_in_use "$port"; do port=$((port + 1)); done
+    bind="$(docker_host_ip):$port"
+  fi
+  say "Modo de proxy: $mode${bind:+ (o site escuta em $bind)}"
+
   # Senha inicial aleatória; mostrada no fim. Troque em "Alterar senha" depois de entrar.
   FIRST_PASSWORD=$(tr -dc 'A-Za-z0-9' </dev/urandom | head -c 16)
 
@@ -118,6 +146,8 @@ setup_env() {
   set_env DOMAIN "$domain"
   set_env ADMIN_EMAIL "$email"
   set_env ADMIN_PASSWORD "$FIRST_PASSWORD"
+  set_env MODO_PROXY "$mode"
+  [ -z "$bind" ] || set_env WEB_BIND "$bind"
 }
 
 wait_api() {
@@ -152,8 +182,26 @@ deploy_up() {
   else
     warn "A API ainda não respondeu. Veja os logs: $DIR/deploy.sh logs"
   fi
-  echo "    O HTTPS só funciona depois que o DNS de ${domain:-$DEFAULT_DOMAIN} aponta para esta VPS"
-  echo "    e as portas 80 e 443 estão liberadas."
+  if [ "$(env_get MODO_PROXY)" = "externo" ]; then
+    bind=$(env_get WEB_BIND)
+    bind_host=${bind%:*}
+    bind_port=${bind##*:}
+    if curl -fsS -m 5 "http://$bind/health" >/dev/null 2>&1; then
+      say "Site respondendo em http://$bind (interno)."
+    else
+      warn "Nada respondendo em http://$bind ainda."
+    fi
+    cat <<EOF
+    Falta ligar o domínio no proxy da VPS (ex.: Nginx Proxy Manager → Proxy Hosts → Add):
+      Domain Names:          ${domain:-$DEFAULT_DOMAIN}
+      Scheme / Forward Host: http / $bind_host
+      Forward Port:          $bind_port
+      Aba SSL:               Request a new SSL Certificate + Force SSL
+EOF
+  else
+    echo "    O HTTPS só funciona depois que o DNS de ${domain:-$DEFAULT_DOMAIN} aponta para esta VPS"
+    echo "    e as portas 80 e 443 estão liberadas."
+  fi
 
   if [ -n "$FIRST_PASSWORD" ]; then
     email=$(grep '^ADMIN_EMAIL=' "$DIR/.env" | cut -d= -f2-)

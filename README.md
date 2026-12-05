@@ -53,7 +53,7 @@ Tudo roda em Docker, definido em `docker-compose.prod.yml`:
 
 | Container | O que faz | Exposto |
 |---|---|---|
-| `web` | Caddy: serve o dashboard, repassa `/api` para a API e emite o HTTPS (Let's Encrypt) | portas 80 e 443 |
+| `web` | Caddy: serve o dashboard e repassa `/api` para a API; no modo próprio também emite o HTTPS | portas 80/443 (modo próprio) ou só `WEB_BIND` (modo externo) |
 | `api` | API Node.js | só na rede interna |
 | `mongo` | MongoDB 7 | só na rede interna |
 | `backup` | um backup compactado do banco por dia, guardando os 14 últimos | — |
@@ -96,6 +96,27 @@ Com **1 GB de RAM**, crie 2 GB de swap antes, senão o build do site pode faltar
 sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
+
+### VPS que já tem outro proxy (ex.: Nginx Proxy Manager)
+
+Se as portas 80/443 já estiverem ocupadas na primeira instalação, o `deploy.sh` usa o modo
+**externo** (`MODO_PROXY=externo` no `.env`): o AquaNível não toca nas portas 80/443 e escuta
+só em `WEB_BIND` (ex.: `172.17.0.1:8096`, o IP do Docker no host, que o proxy alcança mas a
+internet não). No fim ele mostra o que cadastrar no proxy:
+
+| Nginx Proxy Manager → Proxy Hosts → Add | |
+|---|---|
+| Domain Names | `aquanivel.norum.com.br` |
+| Scheme / Forward Hostname / Port | `http` / `172.17.0.1` / `8096` |
+| SSL | Request a new SSL Certificate + Force SSL |
+
+Para instalar em outra pasta, por exemplo junto dos outros serviços:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/NicolasFolquenin/Aqua-Nivel/main/deploy.sh | AQUANIVEL_DIR=/opt/servicos/aqua-nivel sh
+```
+
+e depois atualize com `/opt/servicos/aqua-nivel/deploy.sh`.
 
 ### 3. Atualizar
 

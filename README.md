@@ -5,8 +5,9 @@ ESP32 + sensor ultrassônico AJ-SR04M → API Node.js/TypeScript → MongoDB (Ti
 ```
 .
 ├── docker-compose.yml        MongoDB 7 local (desenvolvimento)
-├── docker-compose.prod.yml   produção na VM: mongo + api + web (Caddy com HTTPS)
-├── deploy/                   Caddyfile, Dockerfile do site, .env de produção, scripts enviar/atualizar/backup
+├── deploy.sh                 instala/atualiza tudo na VPS (git + Docker)
+├── docker-compose.prod.yml   produção: mongo + backup + api + web (Caddy com HTTPS)
+├── deploy/                   Caddyfile, Dockerfile do site, modelo do .env, script de backup
 ├── backend/                  API REST (Express 5 + Zod + driver oficial mongodb)
 │   ├── src/
 │   │   ├── index.ts          bootstrap + shutdown gracioso
@@ -48,105 +49,93 @@ Para testar o mostrador em vários níveis no modo simulado, rode no console do 
 
 ## Deploy na VPS (Docker)
 
-Três containers, definidos em `docker-compose.prod.yml`:
+Tudo roda em Docker, definido em `docker-compose.prod.yml`:
 
 | Container | O que faz | Exposto |
 |---|---|---|
 | `web` | Caddy: serve o dashboard, repassa `/api` para a API e emite o HTTPS (Let's Encrypt) | portas 80 e 443 |
 | `api` | API Node.js | só na rede interna |
-| `mongo` | MongoDB 7 (dados no volume `aquanivel_mongo-data`) | só na rede interna |
+| `mongo` | MongoDB 7 | só na rede interna |
+| `backup` | um backup compactado do banco por dia, guardando os 14 últimos | — |
 
-Logs limitados a 30 MB por container; cache do MongoDB limitado (`MONGO_CACHE_GB`).
+**Tudo que não pode ser perdido fica em volumes nomeados**, que sobrevivem a rebuild,
+`docker compose down` e atualização do código:
+
+| Volume | Conteúdo |
+|---|---|
+| `aquanivel-mongo-data` | o banco: caixas, leituras, usuários, condomínios, sessões |
+| `aquanivel-mongo-config` | metadados internos do MongoDB |
+| `aquanivel-backups` | backups diários do banco |
+| `aquanivel-caddy-data` | certificados HTTPS e conta Let's Encrypt |
+| `aquanivel-caddy-config` | configuração salva pelo Caddy |
+
+Só se perdem com `docker compose down -v` ou `docker volume rm` (nunca usados pelo `deploy.sh`).
+O `.env` da VPS fica na pasta do projeto, fora do Git, e o `git pull` não mexe nele.
 
 ### 1. DNS
 
 Registro **A** `aquanivel` → IP da VPS. Opcional: `api.aquanivel` para o mesmo IP, usado só no
 firmware dos ESP32 (permite mover a API no futuro sem regravar os sensores).
 
-### 2. Preparar a VPS (uma vez)
+### 2. Instalar (uma vez)
 
-Ubuntu/Debian, 1 vCPU e 1–2 GB de RAM. O MongoDB 7 exige CPU com AVX (VPS x86 atual ou ARM64).
+VPS Ubuntu/Debian, 1 vCPU e 1–2 GB de RAM (o MongoDB 7 exige CPU com AVX: qualquer VPS x86
+atual ou ARM64). Libere as portas **80 e 443** no firewall do painel do provedor e rode na VPS:
 
 ```bash
-curl -fsSL https://get.docker.com | sh                       # Docker + compose
-sudo ufw allow 22/tcp && sudo ufw allow 80/tcp && sudo ufw allow 443 && sudo ufw enable
+curl -fsSL https://raw.githubusercontent.com/NicolasFolquenin/Aqua-Nivel/main/deploy.sh | sh
 ```
 
-Libere também as portas **80 e 443** no firewall do painel do provedor, se houver.
+O script instala git e Docker se faltarem, baixa o código em `~/aquanivel`, pergunta o domínio
+e o seu e-mail, gera uma senha inicial, constrói as imagens e sobe tudo. No fim ele mostra o
+login do administrador: **anote a senha** e troque-a em **Alterar senha** depois de entrar.
 
-Com **1 GB de RAM**, crie 2 GB de swap; sem isso o build do site pode ser interrompido por falta
-de memória:
+Com **1 GB de RAM**, crie 2 GB de swap antes, senão o build do site pode faltar memória:
 
 ```bash
 sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
-### 3. Enviar e subir (do seu Windows)
+### 3. Atualizar
 
-Na pasta do projeto, no PowerShell:
-
-```powershell
-.\deploy\enviar.ps1 -Servidor usuario@IP_DA_VPS
-```
-
-O script empacota o projeto (sem `node_modules`, `dist` e `.env`), copia por `scp`, extrai em
-`~/aquanivel` e roda `deploy/atualizar.sh`, que constrói as imagens e sobe os containers.
-
-**Na primeira vez** o `atualizar.sh` para e cria o `~/aquanivel/.env`. Preencha na VPS:
+Depois de enviar mudanças para o GitHub (`git push`), na VPS:
 
 ```bash
-nano ~/aquanivel/.env        # ADMIN_EMAIL e ADMIN_PASSWORD (mínimo 8 caracteres)
-sh ~/aquanivel/deploy/atualizar.sh
+~/aquanivel/deploy.sh
 ```
 
-Depois de alguns segundos:
-
-```bash
-curl -s https://aquanivel.norum.com.br/health      # {"status":"ok","db":true}
-```
-
-Entre no site com o `ADMIN_EMAIL`, troque a senha em **Alterar senha** e apague a linha
-`ADMIN_PASSWORD` do `.env` (ela só é usada para criar o primeiro administrador).
-
-O certificado HTTPS só é emitido quando o DNS já aponta para a VPS e as portas 80/443 estão
-abertas. Acompanhe com
-`docker compose -f docker-compose.prod.yml logs -f --tail=100 web api`.
-
-### Atualizar
-
-Rode de novo `.\deploy\enviar.ps1 -Servidor usuario@IP_DA_VPS`. O `.env`, o banco e os certificados
+Baixa a versão nova, reconstrói e reinicia. Os volumes (banco, backups, certificados) e o `.env`
 ficam intactos.
 
-### Backup
+### Comandos úteis
 
 ```bash
-sh ~/aquanivel/deploy/backup.sh        # gera ~/aquanivel-backups/aquanivel-AAAAMMDD-HHMM.archive.gz
+~/aquanivel/deploy.sh status           # containers e saúde
+~/aquanivel/deploy.sh logs             # acompanhar os logs (Ctrl+C sai)
+~/aquanivel/deploy.sh backup           # backup do banco agora
+~/aquanivel/deploy.sh backups          # listar os backups guardados
+~/aquanivel/deploy.sh copiar-backups   # copia para ~/aquanivel-backups, para baixar com scp
 ```
 
-Backup diário às 3h, mantendo os 14 últimos (`crontab -e` na VPS):
+Baixar os backups para o seu computador (guarde cópias fora da VPS):
 
-```
-0 3 * * * sh $HOME/aquanivel/deploy/backup.sh >> $HOME/aquanivel-backups/backup.log 2>&1
+```powershell
+scp usuario@IP_DA_VPS:aquanivel-backups/*.gz .
 ```
 
-Restaurar (substitui os dados atuais):
+Restaurar um backup (**substitui** os dados atuais):
 
 ```bash
-cd ~/aquanivel && docker compose -f docker-compose.prod.yml exec -T mongo \
-  mongorestore --archive --gzip --drop < ~/aquanivel-backups/ARQUIVO.archive.gz
+cd ~/aquanivel && docker compose -f docker-compose.prod.yml exec -T backup   mongorestore --uri=mongodb://mongo:27017 --archive=/backups/ARQUIVO.archive.gz --gzip --drop
 ```
-
-Copie os backups para fora da VPS de vez em quando:
-`scp usuario@IP_DA_VPS:~/aquanivel-backups/*.gz .`
 
 ### Testar sem o hardware
 
 Cadastre uma caixa em **Administração → Caixas**, copie a chave e envie leituras:
 
 ```bash
-curl -X POST https://aquanivel.norum.com.br/api/v1/telemetry -H "Content-Type: application/json" \
-  -d '{"device_id":"ID_DO_SENSOR","api_key":"SUA_CHAVE","distance_cm":50,"rssi":-62,"uptime_s":60}'
+curl -X POST https://aquanivel.norum.com.br/api/v1/telemetry -H "Content-Type: application/json"   -d '{"device_id":"ID_DO_SENSOR","api_key":"SUA_CHAVE","distance_cm":50,"rssi":-62,"uptime_s":60}'
 ```
 
 ## Acesso e permissões

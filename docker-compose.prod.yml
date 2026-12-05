@@ -1,6 +1,14 @@
-# Produção na VPS:  sh deploy/atualizar.sh
-# (equivale a: docker compose -f docker-compose.prod.yml up -d --build)
+# Produção na VPS. Use o ./deploy.sh (ele roda este arquivo com as opções certas).
 # Configuração no arquivo .env ao lado deste (modelo em deploy/.env.prod.example).
+#
+# TUDO que não pode ser perdido fica em volumes nomeados (sobrevivem a rebuild, "down" e
+# atualização do código; só somem com "docker compose down -v" ou "docker volume rm"):
+#   aquanivel-mongo-data     banco: caixas, leituras, usuários, condomínios, sessões
+#   aquanivel-mongo-config   metadados internos do MongoDB
+#   aquanivel-backups        backups diários do banco (gerados pelo container "backup")
+#   aquanivel-caddy-data     certificados HTTPS e chaves da conta Let's Encrypt
+#   aquanivel-caddy-config   configuração salva automaticamente pelo Caddy
+# Os nomes são fixos (não dependem da pasta do projeto), então os dados são sempre os mesmos.
 name: aquanivel
 
 # Logs de cada container limitados a 3 × 10 MB, para não encher o disco da VPS.
@@ -20,12 +28,34 @@ services:
     # Sem "ports": o banco só é acessível pela rede interna dos containers.
     volumes:
       - mongo-data:/data/db
+      - mongo-config:/data/configdb
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
       interval: 10s
       timeout: 5s
       retries: 10
       start_period: 20s
+    logging: *logging
+    networks: [internal]
+
+  # Backup automático: um mongodump compactado por dia, guardando os mais recentes.
+  backup:
+    image: mongo:7.0
+    restart: unless-stopped
+    entrypoint: ["sh", "/scripts/backup-loop.sh"]
+    environment:
+      MONGO_URI: mongodb://mongo:27017
+      MONGODB_DB: caixa_dagua
+      BACKUP_DIR: /backups
+      # Hora do backup em UTC (6 = 3h da manhã em Brasília).
+      BACKUP_HOUR_UTC: ${BACKUP_HOUR_UTC:-6}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes:
+      - backups:/backups
+      - ./deploy/backup-loop.sh:/scripts/backup-loop.sh:ro
+    depends_on:
+      mongo:
+        condition: service_healthy
     logging: *logging
     networks: [internal]
 
@@ -67,7 +97,7 @@ services:
       DOMAIN: ${DOMAIN:-aquanivel.norum.com.br}
       API_DOMAIN: ${API_DOMAIN:-}
     volumes:
-      - caddy-data:/data # certificados HTTPS: não apague este volume
+      - caddy-data:/data
       - caddy-config:/config
     # Sobe mesmo se a API estiver reiniciando: o site e o certificado continuam no ar.
     depends_on:
@@ -80,5 +110,12 @@ networks:
 
 volumes:
   mongo-data:
+    name: aquanivel-mongo-data
+  mongo-config:
+    name: aquanivel-mongo-config
+  backups:
+    name: aquanivel-backups
   caddy-data:
+    name: aquanivel-caddy-data
   caddy-config:
+    name: aquanivel-caddy-config

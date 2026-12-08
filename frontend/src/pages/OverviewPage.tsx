@@ -2,7 +2,7 @@ import { AlertTriangle, Building2, ChevronDown, Droplets, MapPin, Settings, Wifi
 import { useMemo, type ReactNode } from 'react';
 import { TankMiniCard } from '../components/TankMiniCard';
 import { useAuth } from '../hooks/useAuth';
-import { useCondominiums } from '../hooks/useCondominiums';
+import { UNASSIGNED_ID, useCondominiums } from '../hooks/useCondominiums';
 import { usePolling } from '../hooks/usePolling';
 import { href } from '../hooks/useRoute';
 import { api } from '../lib/api';
@@ -12,7 +12,7 @@ import { ConnectionError, EmptyState, PageSkeleton } from './states';
 
 export function OverviewPage() {
   const { isAdmin } = useAuth();
-  const condos = useCondominiums();
+  const condos = useCondominiums(isAdmin);
 
   if (!condos.data && condos.error) return <ConnectionError message={condos.error.message} onRetry={condos.refresh} />;
   if (!condos.data) return <PageSkeleton />;
@@ -61,6 +61,9 @@ export function OverviewPage() {
           ) : (
             <h1 className="text-xl font-bold text-slate-900 sm:text-2xl">{condos.current.name}</h1>
           )}
+          {condos.current.id === UNASSIGNED_ID && (
+            <p className="mt-0.5 text-sm text-slate-500">Visíveis só para administradores. Para liberar a um cliente, vincule a caixa a um condomínio.</p>
+          )}
           {condos.current.address && (
             <p className="mt-0.5 flex items-center gap-1 text-sm text-slate-500">
               <MapPin className="size-3.5" /> {condos.current.address}
@@ -76,7 +79,14 @@ export function OverviewPage() {
 
 function CondominiumDashboard({ condo }: { condo: Condominium }) {
   const { isAdmin } = useAuth();
-  const devices = usePolling(() => api.listDevices(condo.id), 30_000, [condo.id]);
+  const devices = usePolling(
+    () =>
+      condo.id === UNASSIGNED_ID
+        ? api.listDevices().then((ds) => ds.filter((d) => !d.condominium_id))
+        : api.listDevices(condo.id),
+    30_000,
+    [condo.id],
+  );
   const list = useMemo(() => devices.data ?? [], [devices.data]);
 
   const towers = useMemo(() => {

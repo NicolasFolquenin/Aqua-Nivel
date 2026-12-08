@@ -4,7 +4,7 @@ import { fmtLiters, timeAgo } from '../lib/format';
 import type { DeviceWithReading } from '../lib/types';
 import { TankVisual } from './TankVisual';
 
-/** Cartão compacto de uma caixa na visão geral do condomínio. */
+/** Cartão compacto de uma caixa na visão geral do local. */
 export function TankMiniCard({ device }: { device: DeviceWithReading }) {
   const level = device.reading?.level_percent ?? null;
   const critical = level != null && level <= 20;

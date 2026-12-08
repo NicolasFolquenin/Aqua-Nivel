@@ -4,6 +4,7 @@ import { Button, ErrorNote, Field, fieldErrorsOf, Modal } from '../../components
 import { useUser } from '../../hooks/useAuth';
 import { usePolling } from '../../hooks/usePolling';
 import { api } from '../../lib/api';
+import { groupByKind } from '../../lib/places';
 import { timeAgo } from '../../lib/format';
 import type { Condominium, Role, User } from '../../lib/types';
 import { ConnectionError } from '../states';
@@ -24,7 +25,7 @@ export function UsersTab() {
     <>
       <Toolbar>
         <p className="text-sm text-slate-500">
-          Síndicos e equipe de manutenção veem só os condomínios marcados para eles, sem poder alterar nada.
+          Síndicos, equipe de manutenção e moradores veem só os locais marcados para eles, sem poder alterar nada.
         </p>
         <Button onClick={() => setEditing('new')}>
           <Plus className="size-4" /> Novo usuário
@@ -49,8 +50,8 @@ export function UsersTab() {
             </span>
             <span className="w-full text-xs text-slate-500 sm:w-auto sm:max-w-xs sm:truncate sm:text-right">
               {u.role === 'admin'
-                ? 'Todos os condomínios'
-                : u.condominium_ids.map((id) => condoName.get(id)).filter(Boolean).join(', ') || 'Nenhum condomínio'}
+                ? 'Todos os locais'
+                : u.condominium_ids.map((id) => condoName.get(id)).filter(Boolean).join(', ') || 'Nenhum local'}
               <span className="block text-slate-400">{u.last_login_at ? `Último acesso ${timeAgo(u.last_login_at)}` : 'Nunca acessou'}</span>
             </span>
           </AdminRow>
@@ -105,7 +106,7 @@ function UserForm({ user, condos, onClose, onSaved }: { user: User | null; condo
     if (!user && !/^\S+@\S+\.\S+$/.test(email.trim())) errs.email = 'E-mail inválido';
     if (!user && password.length < 8) errs.password = 'Mínimo de 8 caracteres';
     if (user && password && password.length < 8) errs.password = 'Mínimo de 8 caracteres';
-    if (role === 'member' && condoIds.length === 0) errs.condominium_ids = 'Marque ao menos um condomínio';
+    if (role === 'member' && condoIds.length === 0) errs.condominium_ids = 'Marque ao menos um local';
     setErrors(errs);
     if (Object.keys(errs).length) return;
 
@@ -161,8 +162,8 @@ function UserForm({ user, condos, onClose, onSaved }: { user: User | null; condo
         <div className="grid gap-2 sm:grid-cols-2">
           {(
             [
-              ['member', 'Acesso ao condomínio', 'Vê as caixas dos condomínios marcados. Não altera nada.'],
-              ['admin', 'Administrador', 'Vê e edita tudo: caixas, condomínios, usuários.'],
+              ['member', 'Acesso ao local', 'Vê as caixas dos locais marcados. Não altera nada.'],
+              ['admin', 'Administrador', 'Vê e edita tudo: caixas, locais, usuários.'],
             ] as const
           ).map(([value, title, desc]) => (
             <label
@@ -183,16 +184,23 @@ function UserForm({ user, condos, onClose, onSaved }: { user: User | null; condo
 
       {role === 'member' && (
         <fieldset>
-          <legend className="mb-2 text-sm font-medium text-slate-700">Condomínios liberados</legend>
+          <legend className="mb-2 text-sm font-medium text-slate-700">Locais liberados</legend>
           {condos.length === 0 ? (
-            <p className="text-sm text-slate-500">Cadastre um condomínio primeiro.</p>
+            <p className="text-sm text-slate-500">Cadastre um condomínio, edifício ou residência primeiro.</p>
           ) : (
-            <div className="max-h-56 space-y-1 overflow-y-auto rounded-xl p-1 ring-1 ring-slate-200 ring-inset">
-              {condos.map((c) => (
-                <label key={c.id} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-slate-700 hover:bg-slate-50">
-                  <input type="checkbox" checked={condoIds.includes(c.id)} onChange={() => toggleCondo(c.id)} className="size-4 accent-sky-600" />
-                  {c.name}
-                </label>
+            <div className="max-h-64 overflow-y-auto rounded-xl p-1 ring-1 ring-slate-200 ring-inset">
+              {groupByKind(condos).map(({ info, places }) => (
+                <div key={info.kind} className="py-1">
+                  <p className="flex items-center gap-1.5 px-2.5 pt-1 pb-0.5 text-xs font-semibold tracking-wide text-slate-400 uppercase">
+                    <info.icon className="size-3.5" /> {info.plural}
+                  </p>
+                  {places.map((c) => (
+                    <label key={c.id} className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm text-slate-700 hover:bg-slate-50">
+                      <input type="checkbox" checked={condoIds.includes(c.id)} onChange={() => toggleCondo(c.id)} className="size-4 accent-sky-600" />
+                      {c.name}
+                    </label>
+                  ))}
+                </div>
               ))}
             </div>
           )}

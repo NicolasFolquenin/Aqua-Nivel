@@ -5,13 +5,13 @@ import { usePolling } from './usePolling';
 
 const STORAGE_KEY = 'aquanivel:condominium';
 
-/** Entrada especial (só administradores): caixas que não pertencem a nenhum condomínio. */
+/** Entrada especial (só administradores): caixas que não estão vinculadas a nenhum local. */
 export const UNASSIGNED_ID = 'sem-condominio';
-const UNASSIGNED: Condominium = { id: UNASSIGNED_ID, name: 'Caixas sem condomínio', address: '', created_at: '' };
+const UNASSIGNED: Condominium = { id: UNASSIGNED_ID, kind: 'residencia', name: 'Caixas sem local', address: '', created_at: '' };
 
 /**
  * Condomínios visíveis ao usuário e o selecionado (lembrado entre visitas).
- * Para administradores, inclui "Caixas sem condomínio" quando houver alguma.
+ * Para administradores, inclui "Caixas sem local" quando houver alguma.
  */
 export function useCondominiums(isAdmin: boolean) {
   const condos = usePolling(() => api.listCondominiums(), 0, []);

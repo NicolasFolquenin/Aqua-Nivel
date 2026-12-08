@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from '
 import { usePolling } from '../hooks/usePolling';
 import { api, ApiError } from '../lib/api';
 import { slugify } from '../lib/format';
+import { groupByKind, kindInfo } from '../lib/places';
 import type { ShapeId } from '../lib/shapes';
 import type { Device, DeviceInput } from '../lib/types';
 import { ApiKeyReveal } from './ApiKeyReveal';
@@ -85,6 +86,7 @@ function DeviceForm({ device, defaultCondominiumId, defaultTower, onClose, onSav
   const set = <K extends keyof FormValues>(key: K, value: FormValues[K]) => setValues((v) => ({ ...v, [key]: value }));
 
   const condo = (condos.data ?? []).find((c) => c.id === values.condominium_id);
+  const place = kindInfo(condo?.kind);
 
   const suggestedId = slugify([condo ? initials(condo.name) : '', values.tower, values.name].filter(Boolean).join(' '));
   const deviceId = isEdit ? device.device_id : idTouched ? values.device_id : suggestedId;
@@ -178,21 +180,25 @@ function DeviceForm({ device, defaultCondominiumId, defaultTower, onClose, onSav
         <Section title="Local">
           <div className="grid gap-4 sm:grid-cols-2">
             <SelectField
-              label="Condomínio"
+              label="Local"
               value={values.condominium_id}
               onChange={(e) => set('condominium_id', e.target.value)}
               className="sm:col-span-2"
             >
-              <option value="">Sem condomínio (só administradores veem)</option>
-              {(condos.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
+              <option value="">Sem local (só administradores veem)</option>
+              {groupByKind(condos.data ?? []).map(({ info, places }) => (
+                <optgroup key={info.kind} label={info.plural}>
+                  {places.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
             </SelectField>
             <Field
-              label="Torre / bloco"
-              placeholder="Ex.: Torre A"
+              label={place.areaLabel}
+              placeholder={place.areaPlaceholder}
               value={values.tower}
               onChange={(e) => set('tower', e.target.value)}
               list="tower-options"

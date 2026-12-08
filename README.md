@@ -18,7 +18,7 @@ ESP32 + sensor ultrassônico AJ-SR04M → API Node.js/TypeScript → MongoDB (Ti
 │   │   └── modules/
 │   │       ├── auth/         login, logout, troca de senha
 │   │       ├── users/        usuários e condomínios liberados (admin)
-│   │       ├── condominiums/ condomínios
+│   │       ├── condominiums/ locais (condomínios, edifícios, residências)
 │   │       ├── devices/      caixas: cadastro, calibração, latest, history
 │   │       └── telemetry/    ingestão do ESP32
 │   └── scripts/              seed (condomínio demo) e simulador de ESP32
@@ -165,15 +165,19 @@ curl -X POST https://aquanivel.norum.com.br/api/v1/telemetry -H "Content-Type: a
 
 | Perfil | Quem | O que faz |
 |---|---|---|
-| **Administrador** | você (instalador) | Vê tudo; cadastra condomínios, caixas e usuários; calibra e gera chaves |
-| **Acesso ao condomínio** | síndico, manutenção, zelador… | Vê só as caixas dos condomínios marcados para ele; não altera nada |
+| **Administrador** | você (instalador) | Vê tudo; cadastra locais, caixas e usuários; calibra e gera chaves |
+| **Acesso ao local** | síndico, manutenção, zelador, morador… | Vê só as caixas dos locais marcados para ele; não altera nada |
 
-- Um usuário pode ter vários condomínios (ex.: empresa de manutenção que atende mais de um).
-- A "função" (Síndico, Manutenção…) é só um rótulo; quem define o acesso é o perfil e os condomínios.
+- Um usuário pode ter vários locais (ex.: empresa de manutenção que atende mais de um).
+- A "função" (Síndico, Manutenção…) é só um rótulo; quem define o acesso é o perfil e os locais.
 - Desativar um usuário ou redefinir a senha dele encerra as sessões abertas na hora.
 - Login por cookie `HttpOnly`/`Secure`/`SameSite=Lax` de 30 dias; senhas com scrypt; 10 tentativas
   erradas por e-mail+IP a cada 15 min; escrita vinda de outro site é recusada (CSRF).
-- Organização: **condomínio → torre/bloco (texto livre) → caixa**. A visão geral agrupa por torre.
+- Organização: **local → torre/área (texto livre) → caixa**. Há três tipos de local, cada um com
+  sua aba na administração: **condomínio** (várias torres; a área é a torre/bloco), **edifício**
+  (um prédio; a área é cobertura, subsolo…) e **residência** (casa ou cliente avulso). Locais
+  antigos sem tipo contam como condomínio. O tipo pode ser trocado na edição do local.
+- Caixas sem local só aparecem para administradores ("Caixas sem local" no painel).
 
 ## Desenvolvimento local
 
@@ -206,8 +210,8 @@ Todas as rotas (exceto `telemetry`, `auth/login` e `health`) exigem login. **A**
 | `POST` | `/api/v1/auth/login` · `logout` | Entrar / sair (cookie de sessão) |
 | `GET` | `/api/v1/auth/me` | Usuário logado |
 | `POST` | `/api/v1/auth/password` | Trocar a própria senha |
-| `GET` | `/api/v1/condominiums` | Condomínios visíveis ao usuário |
-| `POST` `PATCH` `DELETE` | `/api/v1/condominiums[/:id]` | **A** Cadastro de condomínios |
+| `GET` | `/api/v1/condominiums` | Locais visíveis ao usuário (campo `kind`: `condominio`, `edificio`, `residencia`) |
+| `POST` `PATCH` `DELETE` | `/api/v1/condominiums[/:id]` | **A** Cadastro de locais |
 | `GET` | `/api/v1/devices?condominium_id=` | Caixas visíveis, cada uma com a última leitura |
 | `GET` | `/api/v1/devices/:id/latest` | Leitura atual + online/offline + Wi-Fi |
 | `GET` | `/api/v1/devices/:id/history?range=24h\|7d` | Médias por hora (com mín/máx) |

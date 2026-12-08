@@ -65,7 +65,16 @@ export interface SessionDoc {
   expires_at: Date;
 }
 
+/** Tipo de local: condomínio (várias torres), edifício (um prédio) ou residência (casa). */
+export type PlaceKind = 'condominio' | 'edificio' | 'residencia';
+export const PLACE_KINDS = ['condominio', 'edificio', 'residencia'] as const satisfies readonly PlaceKind[];
+
+/**
+ * Local onde ficam as caixas. A coleção se chama "condominiums" por histórico, mas guarda
+ * os três tipos. Documentos antigos sem `kind` são condomínios.
+ */
 export interface CondominiumDoc {
+  kind?: PlaceKind;
   name: string;
   address: string;
   created_at: Date;

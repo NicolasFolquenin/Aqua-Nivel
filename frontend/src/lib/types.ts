@@ -20,8 +20,13 @@ export interface User {
   created_at: string;
 }
 
+/** Tipo de local: condomínio (várias torres), edifício (um prédio) ou residência (casa). */
+export type PlaceKind = 'condominio' | 'edificio' | 'residencia';
+
+/** Local onde ficam as caixas (condomínio, edifício ou residência). */
 export interface Condominium {
   id: string;
+  kind: PlaceKind;
   name: string;
   address: string;
   created_at: string;
@@ -124,4 +129,4 @@ export interface UserInput {
   active?: boolean;
 }
 
-export type CondominiumInput = Pick<Condominium, 'name' | 'address'>;
+export type CondominiumInput = Pick<Condominium, 'kind' | 'name' | 'address'>;

@@ -9,8 +9,8 @@ export type Route =
   | { name: 'device'; id: string }
   | { name: 'admin'; tab: AdminTab };
 
-export type AdminTab = 'caixas' | 'condominios' | 'usuarios';
-const ADMIN_TABS: AdminTab[] = ['caixas', 'condominios', 'usuarios'];
+export type AdminTab = 'caixas' | 'condominios' | 'edificios' | 'residencias' | 'usuarios';
+const ADMIN_TABS: AdminTab[] = ['caixas', 'condominios', 'edificios', 'residencias', 'usuarios'];
 
 function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);

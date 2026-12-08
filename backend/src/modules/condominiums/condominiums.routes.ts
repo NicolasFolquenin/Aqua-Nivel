@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { WithId } from 'mongodb';
 import { z } from 'zod';
 import { condominiumsCol, devicesCol, usersCol } from '../../db/mongo.js';
-import type { CondominiumDoc } from '../../db/types.js';
+import { PLACE_KINDS, type CondominiumDoc } from '../../db/types.js';
 import { canAccessCondominium, requireAdmin, requireAuth, visibleCondominiumIds } from '../../lib/auth.js';
 import { HttpError, validate } from '../../lib/http.js';
 import { objectIdSchema } from '../../lib/validation.js';
@@ -12,6 +12,7 @@ condominiumsRouter.use(requireAuth);
 
 const condoSchema = z
   .object({
+    kind: z.enum(PLACE_KINDS, { errorMap: () => ({ message: 'Tipo inválido' }) }).default('condominio'),
     name: z.string().trim().min(1).max(120),
     address: z.string().trim().max(250).default(''),
   })
@@ -19,6 +20,7 @@ const condoSchema = z
 
 const toPublic = (c: WithId<CondominiumDoc>, deviceCount?: number) => ({
   id: c._id.toHexString(),
+  kind: c.kind ?? ('condominio' as const),
   name: c.name,
   address: c.address,
   created_at: c.created_at,

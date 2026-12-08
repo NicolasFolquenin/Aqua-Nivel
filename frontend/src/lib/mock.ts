@@ -32,10 +32,12 @@ const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (
 
 const C1 = 'c00000000000000000000001';
 const C2 = 'c00000000000000000000002';
+const C3 = 'c00000000000000000000003';
 
 const condos: Condominium[] = [
-  { id: C1, name: 'Residencial Jardim das Águas', address: 'Av. das Palmeiras, 1200', created_at: iso(now() - 90 * 24 * HOUR) },
-  { id: C2, name: 'Edifício Mirante', address: 'Rua do Mirante, 45', created_at: iso(now() - 40 * 24 * HOUR) },
+  { id: C1, kind: 'condominio', name: 'Residencial Jardim das Águas', address: 'Av. das Palmeiras, 1200', created_at: iso(now() - 90 * 24 * HOUR) },
+  { id: C2, kind: 'edificio', name: 'Edifício Mirante', address: 'Rua do Mirante, 45', created_at: iso(now() - 40 * 24 * HOUR) },
+  { id: C3, kind: 'residencia', name: 'Casa da família Souza', address: 'Rua das Acácias, 310', created_at: iso(now() - 10 * 24 * HOUR) },
 ];
 
 type MockUser = User & { password: string };
@@ -76,8 +78,9 @@ const devices: MockDevice[] = [
   baseDevice({ device_id: 'jda-b-sup2', name: 'Superior 2', tower: 'Torre B', condominium_id: C1, phase: 1, drain: 0.8, last_seen_at: iso(now() - 3 * HOUR) }),
   baseDevice({ device_id: 'jda-c-sup1', name: 'Superior', tower: 'Torre C', condominium_id: C1, phase: 3, drain: 1.25, max_volume_liters: 15000, total_height_cm: 232 }),
   baseDevice({ device_id: 'jda-cisterna', name: 'Cisterna', tower: 'Área comum', condominium_id: C1, phase: 4, drain: 0.5, shape: 'retangular', max_volume_liters: 30000, total_height_cm: 260 }),
-  baseDevice({ device_id: 'mir-sup', name: 'Superior', tower: 'Torre única', condominium_id: C2, phase: 6, drain: 0.9 }),
-  baseDevice({ device_id: 'mir-inf', name: 'Inferior', tower: 'Torre única', condominium_id: C2, phase: 2, drain: 0.6, shape: 'caixa_tradicional', max_volume_liters: 5000, total_height_cm: 165 }),
+  baseDevice({ device_id: 'mir-sup', name: 'Superior', tower: 'Cobertura', condominium_id: C2, phase: 6, drain: 0.9 }),
+  baseDevice({ device_id: 'mir-inf', name: 'Inferior', tower: 'Subsolo', condominium_id: C2, phase: 2, drain: 0.6, shape: 'caixa_tradicional', max_volume_liters: 5000, total_height_cm: 165 }),
+  baseDevice({ device_id: 'souza-caixa', name: 'Caixa principal', tower: '', condominium_id: C3, phase: 1.5, drain: 0.7, shape: 'caixa_tradicional', max_volume_liters: 1000, total_height_cm: 95, top_margin_cm: 22 }),
 ];
 
 // ---------------- simulação de nível ----------------
@@ -204,7 +207,7 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
       });
     }
     requireAdmin();
-    const c: Condominium = { id: newId(), name: String(b.name), address: String(b.address ?? ''), created_at: iso(now()) };
+    const c: Condominium = { id: newId(), kind: (b.kind as Condominium['kind']) ?? 'condominio', name: String(b.name), address: String(b.address ?? ''), created_at: iso(now()) };
     condos.push(c);
     return r({ condominium: { ...c, device_count: 0 } });
   }

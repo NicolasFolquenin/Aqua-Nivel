@@ -1,29 +1,34 @@
-import { AlertTriangle, Building2, ChevronRight, Plus, WifiOff } from 'lucide-react';
+import { AlertTriangle, ChevronRight, MapPinOff, Plus, WifiOff, type LucideIcon } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { DeviceFormModal } from '../../components/DeviceFormModal';
 import { Button, SelectField } from '../../components/ui';
 import { usePolling } from '../../hooks/usePolling';
 import { api } from '../../lib/api';
 import { fmtLiters, fmtPercent, timeAgo } from '../../lib/format';
+import { groupByKind, kindInfo, PLACE_KINDS } from '../../lib/places';
 import { shapeName } from '../../lib/shapes';
 import type { DeviceWithReading } from '../../lib/types';
 import { ConnectionError } from '../states';
 import { Toolbar } from './AdminPage';
 
 const NONE = '__none__';
-const NO_TOWER = 'Sem torre definida';
 const byName = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { numeric: true });
 
 interface TowerGroup {
   key: string;
   condominiumId: string | null;
   tower: string;
+  /** Caixas com a torre/local em branco. */
+  noArea: boolean;
   devices: DeviceWithReading[];
 }
 
 interface CondoGroup {
   id: string | null;
   name: string;
+  icon: LucideIcon;
+  /** Posição do tipo (condomínios, edifícios, residências); sem local por último. */
+  order: number;
   towers: TowerGroup[];
 }
 
@@ -35,7 +40,7 @@ export function DevicesTab() {
   const [creating, setCreating] = useState<{ condominiumId: string | null; tower: string } | null>(null);
 
   const groups = useMemo<CondoGroup[]>(() => {
-    const condoName = new Map((condos.data ?? []).map((c) => [c.id, c.name]));
+    const places = new Map((condos.data ?? []).map((c) => [c.id, c]));
     const list = (devices.data ?? []).filter((d) =>
       !filter ? true : filter === NONE ? !d.condominium_id : d.condominium_id === filter,
     );
@@ -45,24 +50,29 @@ export function DevicesTab() {
       const condoKey = d.condominium_id ?? NONE;
       let condo = byCondo.get(condoKey);
       if (!condo) {
+        const place = d.condominium_id ? places.get(d.condominium_id) : undefined;
+        const info = kindInfo(place?.kind);
         condo = {
           id: d.condominium_id,
-          name: d.condominium_id ? (condoName.get(d.condominium_id) ?? '…') : 'Sem condomínio',
+          name: d.condominium_id ? (place?.name ?? '…') : 'Sem local',
+          icon: d.condominium_id ? info.icon : MapPinOff,
+          order: d.condominium_id ? PLACE_KINDS.indexOf(info) : PLACE_KINDS.length,
           towers: [],
         };
         byCondo.set(condoKey, condo);
       }
-      const tower = d.tower || NO_TOWER;
+      const noArea = !d.tower;
+      const tower = d.tower || (d.condominium_id ? kindInfo(places.get(d.condominium_id)?.kind).noArea : 'Caixas');
       let group = condo.towers.find((t) => t.tower === tower);
       if (!group) {
-        group = { key: `${condoKey}|${tower}`, condominiumId: d.condominium_id, tower, devices: [] };
+        group = { key: `${condoKey}|${tower}`, condominiumId: d.condominium_id, tower, noArea, devices: [] };
         condo.towers.push(group);
       }
       group.devices.push(d);
     }
 
     return [...byCondo.values()]
-      .sort((a, b) => (a.id === null ? 1 : b.id === null ? -1 : byName(a.name, b.name)))
+      .sort((a, b) => a.order - b.order || byName(a.name, b.name))
       .map((c) => ({
         ...c,
         towers: c.towers
@@ -78,14 +88,18 @@ export function DevicesTab() {
   return (
     <>
       <Toolbar>
-        <SelectField label="Condomínio" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-full sm:w-72">
+        <SelectField label="Local" value={filter} onChange={(e) => setFilter(e.target.value)} className="w-full sm:w-72">
           <option value="">Todos</option>
-          {(condos.data ?? []).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
+          {groupByKind(condos.data ?? []).map(({ info, places }) => (
+            <optgroup key={info.kind} label={info.plural}>
+              {places.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </optgroup>
           ))}
-          <option value={NONE}>Sem condomínio</option>
+          <option value={NONE}>Sem local</option>
         </SelectField>
         <Button onClick={() => setCreating({ condominiumId: selectedCondo, tower: '' })}>
           <Plus className="size-4" /> Nova caixa
@@ -105,7 +119,7 @@ export function DevicesTab() {
               {/* Com um condomínio filtrado, o título já está no seletor acima. */}
               {!selectedCondo && (
                 <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-500">
-                  <Building2 className="size-4" /> {condo.name}
+                  <condo.icon className="size-4" /> {condo.name}
                 </h2>
               )}
               <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
@@ -115,7 +129,7 @@ export function DevicesTab() {
                     group={group}
                     onEdit={setEditing}
                     onAdd={() =>
-                      setCreating({ condominiumId: group.condominiumId, tower: group.tower === NO_TOWER ? '' : group.tower })
+                      setCreating({ condominiumId: group.condominiumId, tower: group.noArea ? '' : group.tower })
                     }
                   />
                 ))}
@@ -205,7 +219,7 @@ function TowerRow({ group, onEdit, onAdd }: { group: TowerGroup; onEdit: (d: Dev
             onClick={onAdd}
             className="flex w-full items-center gap-2 py-2.5 pr-4 pl-11 text-left text-sm font-medium text-sky-700 transition hover:bg-white sm:pl-12"
           >
-            <Plus className="size-4" /> Adicionar caixa em {group.tower === NO_TOWER ? 'sem torre' : group.tower}
+            <Plus className="size-4" /> Adicionar caixa{group.noArea ? '' : ` em ${group.tower}`}
           </button>
         </li>
       </ul>

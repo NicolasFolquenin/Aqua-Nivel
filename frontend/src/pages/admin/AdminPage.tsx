@@ -1,15 +1,16 @@
-import { Building2, Droplets, ShieldAlert, Users } from 'lucide-react';
+import { Droplets, ShieldAlert, Users } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { href, type AdminTab } from '../../hooks/useRoute';
 import { EmptyState } from '../states';
-import { CondominiumsTab } from './CondominiumsTab';
+import { PLACE_KINDS, kindByTab } from '../../lib/places';
 import { DevicesTab } from './DevicesTab';
+import { PlacesTab } from './PlacesTab';
 import { UsersTab } from './UsersTab';
 
 const TABS: { id: AdminTab; label: string; icon: ReactNode }[] = [
   { id: 'caixas', label: 'Caixas', icon: <Droplets className="size-4" /> },
-  { id: 'condominios', label: 'Condomínios', icon: <Building2 className="size-4" /> },
+  ...PLACE_KINDS.map(({ tab, plural, icon: Icon }) => ({ id: tab, label: plural, icon: <Icon className="size-4" /> })),
   { id: 'usuarios', label: 'Usuários', icon: <Users className="size-4" /> },
 ];
 
@@ -39,7 +40,7 @@ export function AdminPage({ tab }: { tab: AdminTab }) {
       </nav>
 
       {tab === 'caixas' && <DevicesTab />}
-      {tab === 'condominios' && <CondominiumsTab />}
+      {kindByTab(tab) && <PlacesTab key={tab} info={kindByTab(tab)!} />}
       {tab === 'usuarios' && <UsersTab />}
     </>
   );

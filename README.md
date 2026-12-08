@@ -213,6 +213,7 @@ Todas as rotas (exceto `telemetry`, `auth/login` e `health`) exigem login. **A**
 | `GET` | `/api/v1/devices/:id/history?range=24h\|7d` | Médias por hora (com mín/máx) |
 | `POST` | `/api/v1/devices` | **A** Cadastra caixa; devolve a `api_key` **uma única vez** |
 | `PATCH` | `/api/v1/devices/:id/config` | **A** Local, formato, volume e calibração |
+| `POST` | `/api/v1/devices/:id/calibrate-full` | **A** "Caixa cheia agora": a última leitura (recente) vira o nível 100% |
 | `POST` | `/api/v1/devices/:id/rotate-key` | **A** Gera nova `api_key` |
 | `DELETE` | `/api/v1/devices/:id` | **A** Exclui a caixa e o histórico |
 | `GET` `POST` `PATCH` | `/api/v1/users[/:id]` | **A** Usuários e condomínios liberados |
@@ -230,6 +231,15 @@ volume_liters      = fração * max_volume_liters
 
 - No cadastro, o instalador escolhe o **formato aproximado** da caixa (10 cartões) e digita o
   **volume**. Não é preciso saber medidas do fabricante: o formato define só a curva altura → volume.
+- **Nível 100% pela leitura do sensor.** A instalação é feita com a caixa cheia, então o cadastro
+  já nasce com `calibration_pending: true` e a **primeira leitura** do ESP32 vira o nível 100%
+  (`top_margin_cm = distance_cm`). Leituras maiores ou iguais a `total_height_cm` não calibram
+  (indicam medida ou sensor errado) e a caixa continua aguardando. Para refazer: botão
+  "Caixa cheia agora" (usa a última leitura, se recente) ou `PATCH .../config` com
+  `calibration_pending: true` (usa a próxima). No cadastro, `calibrate_on_first_reading: false`
+  usa o `top_margin_cm` informado.
+- Nas telas de cadastro e edição, o instalador vê a **distância medida em cm ao vivo** (atualiza a
+  cada 5 s), com avisos de leitura além do fundo, zona cega (< 20 cm) e sensor sem enviar.
 - `latest` e `history` recalculam a partir da distância crua com a calibração atual.
 - Offline = sem telemetria há mais de `OFFLINE_AFTER_MINUTES` (padrão 10).
 - Sinal Wi-Fi: ≥ -55 dBm excelente (4 barras), ≥ -67 bom, ≥ -75 regular, abaixo disso fraco.

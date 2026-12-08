@@ -1,11 +1,12 @@
 import { KeyRound, Loader2, Trash2 } from 'lucide-react';
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { usePolling } from '../hooks/usePolling';
 import { api, ApiError } from '../lib/api';
 import { slugify } from '../lib/format';
 import type { ShapeId } from '../lib/shapes';
 import type { Device, DeviceInput } from '../lib/types';
 import { ApiKeyReveal } from './ApiKeyReveal';
+import { LiveReading } from './LiveReading';
 import { ShapePicker } from './ShapePicker';
 import { Button, ErrorNote, Field, Modal, SelectField } from './ui';
 
@@ -39,6 +40,8 @@ interface FormValues {
   max_volume_liters: string;
   total_height_cm: string;
   top_margin_cm: string;
+  /** A próxima leitura do sensor define o nível 100% (instalação com a caixa cheia). */
+  calibrate: boolean;
 }
 
 type Errors = Partial<Record<keyof FormValues, string>>;
@@ -64,12 +67,13 @@ function DeviceForm({ device, defaultCondominiumId, defaultTower, onClose, onSav
     max_volume_liters: str(device?.max_volume_liters),
     total_height_cm: str(device?.total_height_cm),
     top_margin_cm: str(device?.top_margin_cm ?? 25),
+    calibrate: device ? device.calibration_pending : true,
   }));
   const [idTouched, setIdTouched] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [created, setCreated] = useState<{ deviceId: string; apiKey: string } | null>(null);
+  const [created, setCreated] = useState<{ device: Device; apiKey: string } | null>(null);
 
   // Torres já usadas no condomínio escolhido, como sugestão (evita "Torre A" e "torre a").
   const towersOfCondo = usePolling(
@@ -98,8 +102,10 @@ function DeviceForm({ device, defaultCondominiumId, defaultTower, onClose, onSav
     if (!values.name.trim()) e.name = 'Informe um nome (ex.: Superior 1)';
     if (!isEdit && !DEVICE_ID_RE.test(deviceId)) e.device_id = '3 a 64 caracteres: letras, números, "-" ou "_"';
     if (!(total > 0 && total <= 1000)) e.total_height_cm = 'Entre 1 e 1000 cm';
-    if (!(margin >= 0 && margin <= 1000)) e.top_margin_cm = 'Entre 0 e 1000 cm';
-    else if (total > 0 && margin >= total) e.top_margin_cm = 'Deve ser menor que a distância até o fundo';
+    if (!values.calibrate) {
+      if (!(margin >= 0 && margin <= 1000)) e.top_margin_cm = 'Entre 0 e 1000 cm';
+      else if (total > 0 && margin >= total) e.top_margin_cm = 'Deve ser menor que a distância até o fundo';
+    }
     if (!values.shape) e.shape = 'Escolha o formato mais parecido';
     if (!(num(values.max_volume_liters) > 0)) e.max_volume_liters = 'Informe o volume da caixa em litros';
     return e;
@@ -111,9 +117,16 @@ function DeviceForm({ device, defaultCondominiumId, defaultTower, onClose, onSav
     tower: values.tower.trim(),
     shape: values.shape!,
     total_height_cm: total,
-    top_margin_cm: margin,
+    // Com calibração pela leitura, este valor é provisório: a próxima leitura o substitui.
+    top_margin_cm: margin >= 0 && margin < total ? margin : 0,
     max_volume_liters: num(values.max_volume_liters),
   });
+
+  // A calibração mudou no servidor (primeira leitura chegou ou botão "caixa cheia agora").
+  const syncCalibration = useCallback((d: Device) => {
+    setValues((v) => ({ ...v, top_margin_cm: str(d.top_margin_cm), calibrate: d.calibration_pending }));
+    onSaved();
+  }, [onSaved]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -125,13 +138,13 @@ function DeviceForm({ device, defaultCondominiumId, defaultTower, onClose, onSav
     setFormError(null);
     try {
       if (isEdit) {
-        await api.updateDevice(device.device_id, payload());
+        await api.updateDevice(device.device_id, { ...payload(), calibration_pending: values.calibrate });
         onSaved();
         onClose();
       } else {
-        const res = await api.createDevice({ ...payload(), device_id: deviceId });
+        const res = await api.createDevice({ ...payload(), device_id: deviceId, calibrate_on_first_reading: values.calibrate });
         onSaved();
-        setCreated({ deviceId: res.device.device_id, apiKey: res.api_key });
+        setCreated({ device: res.device, apiKey: res.api_key });
       }
     } catch (err) {
       if (err instanceof ApiError) {
@@ -150,9 +163,10 @@ function DeviceForm({ device, defaultCondominiumId, defaultTower, onClose, onSav
           Caixa <strong className="text-slate-900">{[values.tower, values.name].filter(Boolean).join(' · ')}</strong> cadastrada.
           Grave estes dados no ESP32 para ele começar a enviar leituras.
         </p>
-        <ApiKeyReveal deviceId={created.deviceId} apiKey={created.apiKey} />
+        <ApiKeyReveal deviceId={created.device.device_id} apiKey={created.apiKey} />
+        <LiveReading device={created.device} onCalibrationChange={onSaved} />
         <div className="flex justify-end">
-          <Button onClick={onClose}>Já copiei, concluir</Button>
+          <Button onClick={onClose}>Concluir</Button>
         </div>
       </div>
     );
@@ -233,6 +247,11 @@ function DeviceForm({ device, defaultCondominiumId, defaultTower, onClose, onSav
         </Section>
 
         <Section title="Instalação do sensor">
+          {isEdit && (
+            <div className="mb-4">
+              <LiveReading device={device} totalHeightCm={total} onCalibrationChange={syncCalibration} />
+            </div>
+          )}
           <div className="grid gap-4 sm:grid-cols-2">
             <Field
               label="Distância até o fundo"
@@ -243,17 +262,37 @@ function DeviceForm({ device, defaultCondominiumId, defaultTower, onClose, onSav
               error={errors.total_height_cm}
               hint="Meça do sensor até o fundo da caixa"
             />
-            <Field
-              label="Folga do topo"
-              suffix="cm"
-              inputMode="decimal"
-              value={values.top_margin_cm}
-              onChange={(e) => set('top_margin_cm', e.target.value)}
-              error={errors.top_margin_cm}
-              hint={margin >= 0 && margin < 25 ? '⚠ Abaixo de 25 cm o sensor não mede direito' : 'Do sensor até a água no nível máximo (ladrão)'}
-            />
+            {!values.calibrate && (
+              <Field
+                label="Distância com a caixa cheia"
+                suffix="cm"
+                inputMode="decimal"
+                value={values.top_margin_cm}
+                onChange={(e) => set('top_margin_cm', e.target.value)}
+                error={errors.top_margin_cm}
+                hint={margin >= 0 && margin < 20 ? '⚠ Abaixo de 20 cm o sensor não mede direito' : 'Do sensor até a água no nível máximo (nível 100%)'}
+              />
+            )}
           </div>
-          {total > 0 && margin >= 0 && total > margin && (
+          <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl bg-sky-50 p-3 ring-1 ring-sky-100 ring-inset">
+            <input
+              type="checkbox"
+              checked={values.calibrate}
+              onChange={(e) => set('calibrate', e.target.checked)}
+              className="mt-0.5 size-4 shrink-0 accent-sky-600"
+            />
+            <span className="text-sm">
+              <span className="font-medium text-slate-800">
+                {isEdit ? 'Recalibrar: a próxima leitura do sensor vira o nível 100%' : 'Caixa cheia na instalação: a primeira leitura do sensor vira o nível 100%'}
+              </span>
+              <span className="mt-0.5 block text-xs text-slate-500">
+                {isEdit
+                  ? 'Use com a caixa cheia. Para calibrar na hora, use o botão "Caixa cheia agora" acima.'
+                  : 'Instale com a caixa cheia. Desmarque para informar manualmente a distância com a caixa cheia.'}
+              </span>
+            </span>
+          </label>
+          {!values.calibrate && total > 0 && margin >= 0 && total > margin && (
             <p className="mt-2 text-xs text-slate-500">Altura útil de água: {(total - margin).toLocaleString('pt-BR')} cm.</p>
           )}
         </Section>

@@ -20,6 +20,16 @@ const round = (value: number, decimals = 1) => {
   return Math.round(value * f) / f;
 };
 
+/**
+ * Distância que pode virar o nível 100% (caixa cheia): precisa estar entre o sensor e o
+ * fundo. Uma leitura maior ou igual à distância até o fundo indica medida errada no
+ * cadastro ou sensor com problema, e não deve calibrar nada.
+ */
+export function fullDistanceFor(distanceCm: number, dims: Pick<TankDimensions, 'total_height_cm'>): number | null {
+  const d = round(distanceCm);
+  return d > 0 && d < dims.total_height_cm ? d : null;
+}
+
 /** Altura útil: do fundo da caixa até o nível "cheio" (abaixo da zona morta do sensor). */
 export function usableHeightCm(dims: TankDimensions): number {
   return dims.total_height_cm - dims.top_margin_cm;

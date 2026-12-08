@@ -99,6 +99,8 @@ export const api = {
   updateDevice: (id: string, input: Partial<DeviceInput>) =>
     request<Device>('PATCH', `/api/v1/devices/${enc(id)}/config`, input),
   deleteDevice: (id: string) => request<void>('DELETE', `/api/v1/devices/${enc(id)}`),
+  /** A leitura atual do sensor vira o nível 100% (caixa cheia agora). */
+  calibrateFull: (id: string) => request<Device>('POST', `/api/v1/devices/${enc(id)}/calibrate-full`),
   rotateKey: (id: string) =>
     request<{ device_id: string; api_key: string }>('POST', `/api/v1/devices/${enc(id)}/rotate-key`),
   latest: (id: string) => request<LatestResponse>('GET', `/api/v1/devices/${enc(id)}/latest`),

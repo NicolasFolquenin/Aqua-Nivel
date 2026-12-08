@@ -194,6 +194,7 @@ function TowerRow({ group, onEdit, onAdd }: { group: TowerGroup; onEdit: (d: Dev
               <span className="text-right">
                 <span className="block text-sm font-semibold tabular-nums text-slate-800">{d.reading ? fmtPercent(d.reading.level_percent) : '—'}</span>
                 <span className="block text-xs text-slate-500">{d.last_seen_at ? timeAgo(d.last_seen_at) : 'sem leituras'}</span>
+                {d.calibration_pending && <span className="block text-xs font-medium text-sky-700">aguardando calibração</span>}
               </span>
             </button>
           </li>

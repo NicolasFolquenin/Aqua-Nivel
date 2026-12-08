@@ -39,6 +39,10 @@ export interface Device {
   top_margin_cm: number;
   usable_height_cm: number;
   max_volume_liters: number;
+  /** A próxima leitura do sensor vai definir o nível 100% (instalação com a caixa cheia). */
+  calibration_pending: boolean;
+  /** Quando o nível 100% foi definido por uma leitura do sensor. */
+  calibrated_at: string | null;
   last_seen_at: string | null;
   created_at: string;
   updated_at: string;
@@ -96,10 +100,13 @@ export interface DeviceInput {
   total_height_cm: number;
   top_margin_cm: number;
   max_volume_liters: number;
+  calibration_pending?: boolean;
 }
 
-export interface CreateDeviceInput extends DeviceInput {
+export interface CreateDeviceInput extends Omit<DeviceInput, 'calibration_pending'> {
   device_id: string;
+  /** A primeira leitura do sensor define o nível 100% (padrão no servidor: true). */
+  calibrate_on_first_reading?: boolean;
 }
 
 export interface CreateDeviceResponse {

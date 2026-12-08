@@ -45,13 +45,22 @@ const users: MockUser[] = [
   { id: 'u3', email: 'manutencao@demo.local', password: 'demo12345', name: 'João Pereira', role: 'member', position: 'Manutenção', condominium_ids: [C1, C2], active: true, last_login_at: null, created_at: iso(now()) },
 ];
 
-type MockDevice = Omit<Device, 'usable_height_cm' | 'online' | 'status'> & { phase: number; drain: number };
+type MockDevice = Omit<Device, 'usable_height_cm' | 'online' | 'status'> & {
+  phase: number;
+  drain: number;
+  /** Distância física do sensor até a água cheia (o que o sensor "vê"); padrão: top_margin_cm. */
+  sim_full_cm?: number;
+  /** Caixa recém-cadastrada: momento em que o "ESP32" manda a primeira leitura. */
+  first_reading_at?: number;
+};
 
 const baseDevice = (over: Partial<MockDevice> & Pick<MockDevice, 'device_id' | 'name' | 'tower' | 'condominium_id'>): MockDevice => ({
   shape: 'tanque_cilindrico',
   total_height_cm: 205,
   top_margin_cm: 30,
   max_volume_liters: 10000,
+  calibration_pending: false,
+  calibrated_at: null,
   last_seen_at: iso(now() - 40_000),
   created_at: iso(now() - 30 * 24 * HOUR),
   updated_at: iso(now() - 30 * 24 * HOUR),
@@ -87,7 +96,7 @@ function levelAt(t: number, d: MockDevice): number {
 }
 
 function toPublic(d: MockDevice): Device {
-  const { phase: _p, drain: _d, ...rest } = d;
+  const { phase: _p, drain: _d, sim_full_cm: _s, first_reading_at: _f, ...rest } = d;
   const online = !!d.last_seen_at && now() - Date.parse(d.last_seen_at) < 10 * 60_000;
   return { ...rest, usable_height_cm: d.total_height_cm - d.top_margin_cm, online, status: online ? 'online' : 'offline' };
 }
@@ -96,13 +105,17 @@ function readingFor(d: MockDevice): Reading | null {
   if (!d.last_seen_at) return null;
   const forced = Number(localStorage.getItem('mock-level') ?? NaN);
   const t = Date.parse(d.last_seen_at);
-  const level = Number.isFinite(forced) ? forced : levelAt(t, d);
+  const physical = Number.isFinite(forced) ? forced : levelAt(t, d);
+  // O sensor mede a distância física; o nível sai da calibração atual (como no backend).
+  const fullCm = d.sim_full_cm ?? d.top_margin_cm;
+  const distance = round1(d.total_height_cm - (physical / 100) * (d.total_height_cm - fullCm));
   const usable = d.total_height_cm - d.top_margin_cm;
-  const water = (level / 100) * usable;
+  const water = Math.min(Math.max(d.total_height_cm - distance, 0), Math.max(usable, 0));
+  const level = usable > 0 ? (water / usable) * 100 : 0;
   const rssi = -55 - Math.round(((d.phase * 7) % 25) + Math.random() * 4);
   return {
     timestamp: d.last_seen_at,
-    distance_cm: round1(d.total_height_cm - water),
+    distance_cm: distance,
     water_height_cm: round1(water),
     level_percent: round1(level),
     volume_liters: round1((level / 100) * d.max_volume_liters),
@@ -114,6 +127,15 @@ function readingFor(d: MockDevice): Reading | null {
 
 /** As caixas online "mandam" leitura a cada consulta. */
 function touch(d: MockDevice) {
+  if (!d.last_seen_at && d.first_reading_at && now() >= d.first_reading_at) {
+    d.last_seen_at = iso(now());
+    // Mesma regra do backend: a primeira leitura coerente vira o nível 100%.
+    const dist = readingFor(d)!.distance_cm;
+    if (d.calibration_pending && dist > 0 && dist < d.total_height_cm) {
+      Object.assign(d, { top_margin_cm: dist, calibration_pending: false, calibrated_at: iso(now()) });
+    }
+    return;
+  }
   if (d.last_seen_at && now() - Date.parse(d.last_seen_at) < 10 * 60_000) d.last_seen_at = iso(now() - 20_000 - Math.random() * 30_000);
 }
 
@@ -235,14 +257,25 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
       return r({ devices: list.map((d) => ({ ...toPublic(d), reading: readingFor(d) })) });
     }
     requireAdmin();
-    const input = b as unknown as CreateDeviceInput;
+    const { calibrate_on_first_reading, ...input } = b as unknown as CreateDeviceInput;
     if (devices.some((d) => d.device_id === input.device_id)) throw new ApiError(409, 'Identificador já usado', { device_id: ['Identificador já usado'] });
-    const d = baseDevice({ ...input, last_seen_at: null, created_at: iso(now()), updated_at: iso(now()), phase: Math.random() * 8, drain: 1 });
+    // Simula um ESP32 instalado com a caixa cheia que manda a primeira leitura ~8 s depois.
+    const d = baseDevice({
+      ...input,
+      calibration_pending: calibrate_on_first_reading ?? true,
+      last_seen_at: null,
+      created_at: iso(now()),
+      updated_at: iso(now()),
+      phase: Math.random() * 8,
+      drain: 0,
+      sim_full_cm: round1(24 + Math.random() * 8),
+      first_reading_at: now() + 8_000,
+    });
     devices.push(d);
     return r({ device: toPublic(d), api_key: randomKey() });
   }
 
-  m = p.match(/^\/devices\/([^/]+)(?:\/(latest|history|config|rotate-key))?$/);
+  m = p.match(/^\/devices\/([^/]+)(?:\/(latest|history|config|rotate-key|calibrate-full))?$/);
   if (m) {
     const u = currentUser();
     const d = findDevice(decodeURIComponent(m[1]!), u);
@@ -256,7 +289,16 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
       }
       case 'config': {
         requireAdmin();
+        d.sim_full_cm ??= d.top_margin_cm;
         Object.assign(d, b as Partial<DeviceInput>, { updated_at: iso(now()) });
+        return r(toPublic(d));
+      }
+      case 'calibrate-full': {
+        requireAdmin();
+        const reading = readingFor(d);
+        if (!reading || !toPublic(d).online) throw new ApiError(409, 'Sem leitura recente do sensor. Ligue o ESP32 e aguarde a próxima leitura.');
+        if (reading.distance_cm >= d.total_height_cm) throw new ApiError(409, `O sensor mediu ${reading.distance_cm} cm, que não é menor que a distância até o fundo (${d.total_height_cm} cm).`);
+        Object.assign(d, { sim_full_cm: d.sim_full_cm ?? d.top_margin_cm, top_margin_cm: reading.distance_cm, calibration_pending: false, calibrated_at: iso(now()), updated_at: iso(now()) });
         return r(toPublic(d));
       }
       case 'rotate-key':

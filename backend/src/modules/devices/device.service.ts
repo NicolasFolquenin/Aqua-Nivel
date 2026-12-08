@@ -8,6 +8,7 @@ import { HttpError } from '../../lib/http.js';
 import { DEFAULT_SHAPE } from '../../lib/shapes.js';
 import {
   computeLevel,
+  fullDistanceFor,
   levelFromWaterHeight,
   signalQuality,
   usableHeightCm,
@@ -38,6 +39,8 @@ export function toPublicDevice(doc: WithId<DeviceDoc> | DeviceDoc, now = new Dat
     top_margin_cm: doc.top_margin_cm,
     usable_height_cm: usableHeightCm(doc),
     max_volume_liters: doc.max_volume_liters,
+    calibration_pending: doc.calibration_pending ?? false,
+    calibrated_at: doc.calibrated_at ?? null,
     last_seen_at: doc.last_seen_at,
     created_at: doc.created_at,
     updated_at: doc.updated_at,
@@ -87,6 +90,8 @@ export async function createDevice(input: CreateDeviceInput) {
     total_height_cm: input.total_height_cm,
     top_margin_cm: input.top_margin_cm,
     max_volume_liters: input.max_volume_liters,
+    calibration_pending: input.calibrate_on_first_reading,
+    calibrated_at: null,
     last_seen_at: null,
     created_at: now,
     updated_at: now,
@@ -139,7 +144,7 @@ export async function updateDeviceConfig(deviceId: string, patch: UpdateConfigIn
   if (patch.condominium_id !== undefined) await assertCondominiumExists(patch.condominium_id);
 
   const set: Partial<DeviceDoc> = {};
-  for (const key of ['name', 'condominium_id', 'tower', 'shape', 'total_height_cm', 'top_margin_cm', 'max_volume_liters'] as const) {
+  for (const key of ['name', 'condominium_id', 'tower', 'shape', 'total_height_cm', 'top_margin_cm', 'max_volume_liters', 'calibration_pending'] as const) {
     if (patch[key] !== undefined) (set as Record<string, unknown>)[key] = patch[key];
   }
 
@@ -157,6 +162,37 @@ export async function updateDeviceConfig(deviceId: string, patch: UpdateConfigIn
   );
   if (!updated) throw notFound(deviceId);
   return toPublicDevice(updated);
+}
+
+/**
+ * "A caixa está cheia agora": a última leitura do sensor vira o nível 100%.
+ * Exige uma leitura recente (o sensor precisa estar online) e coerente com a
+ * distância até o fundo cadastrada.
+ */
+export async function calibrateFullNow(deviceId: string) {
+  const device = await devicesCol().findOne({ device_id: deviceId });
+  if (!device) throw notFound(deviceId);
+
+  const last = await telemetryCol().findOne({ device_id: deviceId }, { sort: { timestamp: -1 } });
+  if (!last || !isOnline(last.timestamp)) {
+    throw new HttpError(409, 'Sem leitura recente do sensor. Ligue o ESP32 e aguarde a próxima leitura.');
+  }
+  const full = fullDistanceFor(last.distance_cm, device);
+  if (full === null) {
+    throw new HttpError(
+      409,
+      `O sensor mediu ${last.distance_cm} cm, que não é menor que a distância até o fundo (${device.total_height_cm} cm). Confira a medida ou o sensor.`,
+    );
+  }
+
+  const now = new Date();
+  const updated = await devicesCol().findOneAndUpdate(
+    { device_id: deviceId },
+    { $set: { top_margin_cm: full, calibration_pending: false, calibrated_at: now, updated_at: now } },
+    { returnDocument: 'after' },
+  );
+  if (!updated) throw notFound(deviceId);
+  return toPublicDevice(updated, now);
 }
 
 export async function rotateApiKey(deviceId: string) {

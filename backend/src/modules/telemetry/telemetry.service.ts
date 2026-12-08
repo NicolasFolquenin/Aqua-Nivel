@@ -1,7 +1,7 @@
 import { devicesCol, telemetryCol } from '../../db/mongo.js';
 import { verifyApiKey } from '../../lib/apiKey.js';
 import { HttpError } from '../../lib/http.js';
-import { computeLevel } from '../../lib/level.js';
+import { computeLevel, fullDistanceFor } from '../../lib/level.js';
 import type { TelemetryInput } from './telemetry.schemas.js';
 
 export async function ingestTelemetry(input: TelemetryInput) {
@@ -13,6 +13,21 @@ export async function ingestTelemetry(input: TelemetryInput) {
   }
 
   const now = new Date();
+
+  // Caixa recém-instalada (cheia): esta leitura define o nível 100%. O filtro com
+  // calibration_pending garante que duas leituras simultâneas não calibrem duas vezes.
+  // Leitura incoerente (além do fundo) não calibra: fica pendente até o instalador corrigir.
+  if (device.calibration_pending) {
+    const full = fullDistanceFor(input.distance_cm, device);
+    if (full !== null) {
+      const { modifiedCount } = await devicesCol().updateOne(
+        { _id: device._id, calibration_pending: true },
+        { $set: { top_margin_cm: full, calibration_pending: false, calibrated_at: now, updated_at: now } },
+      );
+      if (modifiedCount) Object.assign(device, { top_margin_cm: full, calibration_pending: false, calibrated_at: now });
+    }
+  }
+
   const level = computeLevel(input.distance_cm, device);
 
   await telemetryCol().insertOne({

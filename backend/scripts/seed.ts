@@ -68,6 +68,8 @@ async function main() {
         condominium_id: condo._id,
         tower: tank.tower,
         shape: 'tanque_cilindrico',
+        // O simulador já envia leituras coerentes com a folga de 30 cm.
+        calibrate_on_first_reading: false,
         total_height_cm: DEMO_DEVICE.total_height_cm,
         top_margin_cm: DEMO_DEVICE.top_margin_cm,
         max_volume_liters: DEMO_DEVICE.max_volume_liters,

@@ -13,8 +13,16 @@ export interface DeviceDoc {
   shape: ShapeId;
   /** Distância do sensor até o fundo da caixa. */
   total_height_cm: number;
-  /** Zona morta do sensor (distância do sensor até o nível "cheio"). */
+  /** Distância do sensor até a água com a caixa cheia (nível 100%). */
   top_margin_cm: number;
+  /**
+   * true: a próxima leitura válida vira o nível 100% (top_margin_cm = distância medida).
+   * A instalação é feita com a caixa cheia, então o cadastro já nasce assim.
+   * Ausente em caixas antigas (= false).
+   */
+  calibration_pending?: boolean;
+  /** Quando o nível 100% foi definido por uma leitura do sensor. */
+  calibrated_at?: Date | null;
   max_volume_liters: number;
   last_seen_at: Date | null;
   created_at: Date;

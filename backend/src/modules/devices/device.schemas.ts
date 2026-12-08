@@ -37,6 +37,8 @@ export const createDeviceSchema = z
     max_volume_liters: maxVolume,
     /** Opcional: se omitida, o servidor gera uma chave aleatória. */
     api_key: z.string().min(16).max(128).optional(),
+    /** Instalação com a caixa cheia: a primeira leitura do sensor define o nível 100%. */
+    calibrate_on_first_reading: z.boolean().default(true),
   })
   .strict()
   .refine(marginBelowHeight, marginError);
@@ -50,6 +52,8 @@ export const updateConfigSchema = z
     total_height_cm: totalHeight.optional(),
     top_margin_cm: topMargin.optional(),
     max_volume_liters: maxVolume.optional(),
+    /** true: a próxima leitura válida vira o nível 100%. false: cancela. */
+    calibration_pending: z.boolean().optional(),
   })
   .strict()
   .refine((d) => Object.values(d).some((v) => v !== undefined), {

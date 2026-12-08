@@ -9,6 +9,7 @@ import {
   updateConfigSchema,
 } from './device.schemas.js';
 import {
+  calibrateFullNow,
   createDevice,
   deleteDevice,
   findDeviceForUser,
@@ -57,6 +58,11 @@ deviceRouter.patch('/:id/config', requireAdmin, async (req, res) => {
   const id = validate(deviceIdSchema, req.params.id);
   const patch = validate(updateConfigSchema, req.body);
   res.json(await updateDeviceConfig(id, patch));
+});
+
+deviceRouter.post('/:id/calibrate-full', requireAdmin, async (req, res) => {
+  const id = validate(deviceIdSchema, req.params.id);
+  res.json(await calibrateFullNow(id));
 });
 
 deviceRouter.post('/:id/rotate-key', requireAdmin, async (req, res) => {

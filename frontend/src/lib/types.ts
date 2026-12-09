@@ -130,3 +130,13 @@ export interface UserInput {
 }
 
 export type CondominiumInput = Pick<Condominium, 'kind' | 'name' | 'address'>;
+
+/** Notificações que o usuário quer receber. */
+export interface NotifyPrefs {
+  /** Caixa em nível crítico (≤ 20%) e quando volta a encher. */
+  critical: boolean;
+  /** Caixa em nível baixo (≤ 40%). */
+  low: boolean;
+  /** Sensor sem comunicação e quando volta. */
+  offline: boolean;
+}

@@ -2,6 +2,7 @@ import { devicesCol, telemetryCol } from '../../db/mongo.js';
 import { verifyApiKey } from '../../lib/apiKey.js';
 import { HttpError } from '../../lib/http.js';
 import { computeLevel, fullDistanceFor } from '../../lib/level.js';
+import { handleReading } from '../alerts/alerts.service.js';
 import type { TelemetryInput } from './telemetry.schemas.js';
 
 export async function ingestTelemetry(input: TelemetryInput) {
@@ -41,6 +42,9 @@ export async function ingestTelemetry(input: TelemetryInput) {
   });
 
   await devicesCol().updateOne({ _id: device._id }, { $set: { last_seen_at: now } });
+
+  // Notificações (nível crítico/baixo, sensor voltou) em segundo plano: não atrasa a resposta.
+  void handleReading(device, level);
 
   // Resposta enxuta: o ESP32 tem pouca RAM para parsear JSON.
   return {

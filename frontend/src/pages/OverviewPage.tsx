@@ -1,5 +1,6 @@
 import { AlertTriangle, Building2, ChevronDown, Droplets, MapPin, Settings, Wifi } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
+import { NotificationsPrompt } from '../components/NotificationsModal';
 import { TankMiniCard } from '../components/TankMiniCard';
 import { useAuth } from '../hooks/useAuth';
 import { UNASSIGNED_ID, useCondominiums } from '../hooks/useCondominiums';
@@ -41,6 +42,7 @@ export function OverviewPage() {
 
   return (
     <>
+      <NotificationsPrompt />
       <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
           {condos.list.length > 1 ? (

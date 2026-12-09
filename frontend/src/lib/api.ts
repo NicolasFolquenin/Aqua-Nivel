@@ -9,6 +9,7 @@ import type {
   HistoryRange,
   HistoryResponse,
   LatestResponse,
+  NotifyPrefs,
   User,
   UserInput,
 } from './types';
@@ -101,6 +102,16 @@ export const api = {
   deleteDevice: (id: string) => request<void>('DELETE', `/api/v1/devices/${enc(id)}`),
   /** A leitura atual do sensor vira o nível 100% (caixa cheia agora). */
   calibrateFull: (id: string) => request<Device>('POST', `/api/v1/devices/${enc(id)}/calibrate-full`),
+
+  // Notificações (Web Push)
+  pushPublicKey: () => request<{ public_key: string }>('GET', '/api/v1/notifications/vapid-public-key').then((r) => r.public_key),
+  pushSubscribe: (sub: { endpoint: string; keys: { p256dh: string; auth: string } }) =>
+    request<void>('POST', '/api/v1/notifications/subscriptions', sub),
+  pushUnsubscribe: (endpoint: string) => request<void>('DELETE', '/api/v1/notifications/subscriptions', { endpoint }),
+  notifyPrefs: () => request<{ preferences: NotifyPrefs }>('GET', '/api/v1/notifications/preferences').then((r) => r.preferences),
+  updateNotifyPrefs: (patch: Partial<NotifyPrefs>) =>
+    request<{ preferences: NotifyPrefs }>('PATCH', '/api/v1/notifications/preferences', patch).then((r) => r.preferences),
+  pushTest: () => request<{ sent: number }>('POST', '/api/v1/notifications/test'),
   rotateKey: (id: string) =>
     request<{ device_id: string; api_key: string }>('POST', `/api/v1/devices/${enc(id)}/rotate-key`),
   latest: (id: string) => request<LatestResponse>('GET', `/api/v1/devices/${enc(id)}/latest`),

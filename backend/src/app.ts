@@ -6,6 +6,7 @@ import { errorHandler, notFoundHandler } from './lib/http.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { condominiumsRouter } from './modules/condominiums/condominiums.routes.js';
 import { deviceRouter } from './modules/devices/device.routes.js';
+import { notificationsRouter } from './modules/notifications/notifications.routes.js';
 import { telemetryRouter } from './modules/telemetry/telemetry.routes.js';
 import { usersRouter } from './modules/users/users.routes.js';
 
@@ -49,6 +50,7 @@ export function createApp() {
   app.use('/api/v1/condominiums', condominiumsRouter);
   app.use('/api/v1/devices', deviceRouter);
   app.use('/api/v1/users', usersRouter);
+  app.use('/api/v1/notifications', notificationsRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

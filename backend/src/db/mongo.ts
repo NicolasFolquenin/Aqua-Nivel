@@ -3,7 +3,9 @@ import { env } from '../config/env.js';
 import type {
   CondominiumDoc,
   DeviceDoc,
+  PushSubscriptionDoc,
   SessionDoc,
+  SettingDoc,
   TelemetryDoc,
   UserDoc,
 } from './types.js';
@@ -13,6 +15,8 @@ export const TELEMETRY = 'telemetry';
 export const USERS = 'users';
 export const SESSIONS = 'sessions';
 export const CONDOMINIUMS = 'condominiums';
+export const PUSH_SUBSCRIPTIONS = 'push_subscriptions';
+export const SETTINGS = 'settings';
 
 let client: MongoClient | null = null;
 let db: Db | null = null;
@@ -46,6 +50,10 @@ export const usersCol = (): Collection<UserDoc> => getDb().collection<UserDoc>(U
 export const sessionsCol = (): Collection<SessionDoc> => getDb().collection<SessionDoc>(SESSIONS);
 export const condominiumsCol = (): Collection<CondominiumDoc> =>
   getDb().collection<CondominiumDoc>(CONDOMINIUMS);
+
+export const pushSubscriptionsCol = (): Collection<PushSubscriptionDoc> =>
+  getDb().collection<PushSubscriptionDoc>(PUSH_SUBSCRIPTIONS);
+export const settingsCol = (): Collection<SettingDoc> => getDb().collection<SettingDoc>(SETTINGS);
 
 export async function pingMongo(): Promise<boolean> {
   try {
@@ -87,4 +95,6 @@ async function ensureSchema(database: Db): Promise<void> {
   // Sessões expiram sozinhas: o MongoDB apaga o documento quando expires_at passa.
   await database.collection(SESSIONS).createIndex({ expires_at: 1 }, { expireAfterSeconds: 0 });
   await database.collection(SESSIONS).createIndex({ user_id: 1 });
+  await database.collection(PUSH_SUBSCRIPTIONS).createIndex({ endpoint: 1 }, { unique: true });
+  await database.collection(PUSH_SUBSCRIPTIONS).createIndex({ user_id: 1 });
 }

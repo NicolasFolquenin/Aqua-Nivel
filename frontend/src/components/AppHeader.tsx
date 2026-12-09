@@ -1,14 +1,18 @@
-import { ChevronDown, Droplets, KeyRound, LayoutGrid, LogOut, Settings } from 'lucide-react';
+import { Bell, ChevronDown, Download, Droplets, KeyRound, LayoutGrid, LogOut, Settings } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useAuth, useUser } from '../hooks/useAuth';
 import { href, type Route } from '../hooks/useRoute';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { NotificationsModal, useCanInstall } from './NotificationsModal';
+import { promptInstall } from '../lib/push';
 
 export function AppHeader({ route }: { route: Route }) {
   const user = useUser();
   const { logout, isAdmin } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const installable = useCanInstall();
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -88,6 +92,30 @@ export function AppHeader({ route }: { route: Route }) {
                 type="button"
                 onClick={() => {
                   setMenuOpen(false);
+                  setNotifOpen(true);
+                }}
+                className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+              >
+                <Bell className="size-4" /> Notificações
+              </button>
+              {installable && (
+                <button
+                  role="menuitem"
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    void promptInstall();
+                  }}
+                  className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
+                >
+                  <Download className="size-4" /> Instalar app
+                </button>
+              )}
+              <button
+                role="menuitem"
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
                   setChangingPassword(true);
                 }}
                 className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50"
@@ -108,6 +136,7 @@ export function AppHeader({ route }: { route: Route }) {
       </div>
 
       <ChangePasswordModal open={changingPassword} onClose={() => setChangingPassword(false)} />
+      <NotificationsModal open={notifOpen} onClose={() => setNotifOpen(false)} />
     </header>
   );
 }

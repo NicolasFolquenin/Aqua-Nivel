@@ -23,11 +23,17 @@ export interface DeviceDoc {
   calibration_pending?: boolean;
   /** Quando o nível 100% foi definido por uma leitura do sensor. */
   calibrated_at?: Date | null;
+  /** Último estado de alerta de nível já avisado (evita repetir a mesma notificação). */
+  alert_level?: AlertLevel;
+  /** true: já foi avisado que o sensor parou de comunicar. */
+  alert_offline?: boolean;
   max_volume_liters: number;
   last_seen_at: Date | null;
   created_at: Date;
   updated_at: Date;
 }
+
+export type AlertLevel = 'ok' | 'baixo' | 'critico';
 
 export interface TelemetryDoc {
   timestamp: Date;
@@ -52,6 +58,8 @@ export interface UserDoc {
   /** Condomínios que um member pode ver. Ignorado para admin. */
   condominium_ids: ObjectId[];
   active: boolean;
+  /** O que este usuário quer receber como notificação (ausente = padrão). */
+  notify?: NotifyPrefs;
   last_login_at: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -79,4 +87,33 @@ export interface CondominiumDoc {
   address: string;
   created_at: Date;
   updated_at: Date;
+}
+
+/** Tipos de notificação que cada usuário pode ligar ou desligar. */
+export interface NotifyPrefs {
+  /** Caixa em nível crítico (≤ 20%) e quando volta ao normal. */
+  critical: boolean;
+  /** Caixa em nível baixo (≤ 40%). */
+  low: boolean;
+  /** Sensor sem comunicação e quando volta a comunicar. */
+  offline: boolean;
+}
+
+export const DEFAULT_NOTIFY: NotifyPrefs = { critical: true, low: false, offline: true };
+
+/** Um navegador/celular inscrito para receber notificações (Web Push). */
+export interface PushSubscriptionDoc {
+  user_id: ObjectId;
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  user_agent: string;
+  created_at: Date;
+  last_success_at: Date | null;
+}
+
+/** Configurações internas geradas pelo próprio sistema (ex.: chaves VAPID do push). */
+export interface SettingDoc {
+  _id: string;
+  value: unknown;
+  created_at: Date;
 }

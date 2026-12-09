@@ -9,6 +9,7 @@
  */
 import { ApiError } from './api';
 import type {
+  NotifyPrefs,
   Condominium,
   CreateDeviceInput,
   Device,
@@ -168,6 +169,10 @@ function findDevice(id: string, u: MockUser): MockDevice {
 
 // ---------------- roteamento ----------------
 
+const MOCK_VAPID_KEY = 'BLtnfkJp9u2xg4x5DWzxhT7MUEElNFGVh1Gdy-gp4HwVm5pg-eUA63BXVvWUjCY2IpUBIxMP7iSQstQroCpDTjE';
+const DEFAULT_PREFS: NotifyPrefs = { critical: true, low: false, offline: true };
+const mockPrefs = new Map<string, NotifyPrefs>();
+
 export async function mockRequest<T>(method: string, path: string, body?: unknown): Promise<T> {
   await sleep(150 + Math.random() * 200);
   const url = new URL(path, 'http://mock');
@@ -188,6 +193,28 @@ export async function mockRequest<T>(method: string, path: string, body?: unknow
     return r(undefined);
   }
   if (p === '/auth/me') return r({ user: publicUser(currentUser()) });
+
+  // --- notificações (no mock não há servidor de push: o "teste" é exibido localmente) ---
+  if (p.startsWith('/notifications/')) {
+    const u = currentUser();
+    if (p === '/notifications/vapid-public-key') return r({ public_key: MOCK_VAPID_KEY });
+    if (p === '/notifications/subscriptions') return r(undefined);
+    if (p === '/notifications/preferences') {
+      if (method === 'PATCH') mockPrefs.set(u.id, { ...(mockPrefs.get(u.id) ?? DEFAULT_PREFS), ...(b as Partial<NotifyPrefs>) });
+      return r({ preferences: mockPrefs.get(u.id) ?? DEFAULT_PREFS });
+    }
+    if (p === '/notifications/test') {
+      const reg = await navigator.serviceWorker?.getRegistration();
+      if (!reg || Notification.permission !== 'granted') throw new ApiError(409, 'Nenhum aparelho ativo para receber. Ative as notificações neste aparelho e tente de novo.');
+      await reg.showNotification('AquaNível', {
+        body: 'Notificações ativadas! Você vai ser avisado quando uma caixa precisar de atenção.',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/badge-96.png',
+        data: { url: '/#/' },
+      });
+      return r({ sent: 1 });
+    }
+  }
   if (p === '/auth/password') {
     const u = currentUser();
     if (b.current_password !== u.password) throw new ApiError(400, 'Senha atual incorreta', { current_password: ['Senha atual incorreta'] });

@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError, sessionExpired } from '../lib/api';
+import { disablePush, syncPush } from '../lib/push';
 import type { User } from '../lib/types';
 
 interface AuthState {
@@ -33,6 +34,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(check, [check]);
 
+  // Aparelho já inscrito para notificações: garante que o servidor saiba que é deste usuário.
+  useEffect(() => {
+    if (user) void syncPush();
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Sessão expirou durante o uso: volta para o login.
   useEffect(() => {
     const onExpired = () => setUser(null);
@@ -45,6 +51,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const logout = async () => {
+    // Antes de encerrar a sessão: este aparelho para de receber os avisos desta conta.
+    await disablePush();
     await api.logout().catch(() => undefined);
     setUser(null);
     window.location.hash = '';

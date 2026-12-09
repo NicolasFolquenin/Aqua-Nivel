@@ -179,6 +179,25 @@ curl -X POST https://aquanivel.norum.com.br/api/v1/telemetry -H "Content-Type: a
   antigos sem tipo contam como condomínio. O tipo pode ser trocado na edição do local.
 - Caixas sem local só aparecem para administradores ("Caixas sem local" no painel).
 
+## App no celular e notificações
+
+O painel é um **app instalável (PWA)**: no Android, o Chrome oferece "Instalar app" (também no
+menu do usuário); no iPhone, Safari → Compartilhar → **Adicionar à Tela de Início**. Abre em tela
+cheia, com ícone próprio, e atualiza sozinho a cada deploy.
+
+Notificações (**Web Push**, padrão dos navegadores, sem Firebase nem custo):
+
+- Cada pessoa ativa em **menu do usuário → Notificações** (ou na faixa azul do painel), em cada
+  aparelho. No iPhone só funciona com o app instalado na tela de início (iOS 16.4+).
+- Avisos: **nível crítico** (≤ 20%) e quando volta a encher, **nível baixo** (≤ 40%, desligado
+  por padrão) e **sensor sem comunicação** (mais de `OFFLINE_AFTER_MINUTES`) e quando volta.
+  Cada usuário escolhe quais quer; vão para admins e para quem tem acesso ao local da caixa.
+- Uma notificação por mudança de estado, com folga de 5 pontos para sair do estado (o sensor
+  oscilando em 20/21% não gera um aviso por leitura). Caixas aguardando calibração não avisam nível.
+- Ao tocar na notificação, abre a tela da caixa. Sair da conta desliga os avisos naquele aparelho.
+- As chaves VAPID são geradas na primeira execução e ficam no banco (coleção `settings`).
+  Não apague: as inscrições de todos os aparelhos dependem delas.
+
 ## Desenvolvimento local
 
 ```bash
@@ -221,6 +240,10 @@ Todas as rotas (exceto `telemetry`, `auth/login` e `health`) exigem login. **A**
 | `POST` | `/api/v1/devices/:id/rotate-key` | **A** Gera nova `api_key` |
 | `DELETE` | `/api/v1/devices/:id` | **A** Exclui a caixa e o histórico |
 | `GET` `POST` `PATCH` | `/api/v1/users[/:id]` | **A** Usuários e condomínios liberados |
+| `GET` | `/api/v1/notifications/vapid-public-key` | Chave pública para inscrever o aparelho |
+| `POST` `DELETE` | `/api/v1/notifications/subscriptions` | Liga / desliga as notificações neste aparelho |
+| `GET` `PATCH` | `/api/v1/notifications/preferences` | Quais avisos o usuário quer (`critical`, `low`, `offline`) |
+| `POST` | `/api/v1/notifications/test` | Envia uma notificação de teste para os aparelhos do usuário |
 
 ### Regras de cálculo
 
@@ -269,7 +292,7 @@ Definidos em `backend/src/lib/shapes.ts` (curvas) e `frontend/src/lib/shapes.ts`
 
 ## Próximos passos
 
-- Alertas (e-mail/WhatsApp/push) para nível crítico e sensor offline.
+- Alertas também por e-mail/WhatsApp (hoje: notificação no celular).
 - Recuperação de senha por e-mail (hoje o administrador redefine).
 - Rate limiting na ingestão e validação do certificado HTTPS no firmware do ESP32.
 - Retenção: `TELEMETRY_RETENTION_DAYS` define TTL na criação da coleção; para mudar depois use `collMod`.
